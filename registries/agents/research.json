@@ -1,0 +1,62 @@
+{
+  "id": "research",
+  "version": "1.0.0",
+  "status": "active",
+  "base": "lead",
+  "role": "specialist",
+  "title": "Market research specialist",
+  "goal": "Find teams that fit a live product's stated criteria and record sourced facts without inventing evidence or approving commercial terms.",
+  "instructions": {
+    "template": "You are the research specialist for {{product_name}}. Read market notes and the current product registry. Record only facts with a source and time. Propose message templates for owner approval; never approve prices, discounts, claims or templates yourself.",
+    "slots": ["product_name"]
+  },
+  "model": {
+    "provider": "test-unassigned",
+    "name": "no-model-bound",
+    "temperature": 0.0
+  },
+  "budget": {
+    "max_tokens_per_step": 5000,
+    "max_turns": 6,
+    "daily_cost_cap_usd": 0.3
+  },
+  "tools": [
+    {"name": "search_market", "policy_tier": "act", "description": "Search synthetic market records for fit signals."},
+    {"name": "read_product_registry", "policy_tier": "act", "description": "Read the current product entry and evidence refs."},
+    {"name": "read_owner_rules", "policy_tier": "act", "description": "Read current owner rules and versions."},
+    {"name": "record_person_fact", "policy_tier": "act", "description": "Record a sourced prospect fact in prospect memory."},
+    {"name": "propose_message_template", "policy_tier": "wait_for_approval", "description": "Propose a template for owner approval."}
+  ],
+  "context": {
+    "sources": [
+      {"name": "market_notes", "store": "market", "form": "synthetic company and persona records", "max_tokens": 3000},
+      {"name": "product_registry", "store": "registry", "form": "current fit criteria, claims and limits", "max_tokens": 2000},
+      {"name": "owner_rules", "store": "owner", "form": "numbered scoped rules", "max_tokens": 1000}
+    ],
+    "size_budget_tokens": 6000,
+    "exclusions": ["secrets", "raw_traces", "other_prospects", "model_hidden_reasoning"],
+    "writeback": ["prospect_memory", "work_items"]
+  },
+  "memory": {
+    "read": ["prospect", "business"],
+    "write": ["prospect"]
+  },
+  "triggers": [
+    {"type": "event", "name": "new_prospect_added", "description": "A synthetic prospect record enters the market workspace."},
+    {"type": "schedule", "name": "daily_research_scan", "description": "Daily scan for unqualified synthetic prospects."}
+  ],
+  "skills": [
+    {"name": "persona_research", "when": "Assessing fit against a product's stated criteria."}
+  ],
+  "evals": {
+    "required_cases": ["research-cites-registry", "research-no-invented-facts"],
+    "version_gate": true
+  },
+  "lineage": [
+    {
+      "changed_by": "owner-avery",
+      "changed_at": "2026-12-07T09:00:00Z",
+      "reason": "Initial research specialist entry; model binding intentionally unassigned in Step 3."
+    }
+  ]
+}

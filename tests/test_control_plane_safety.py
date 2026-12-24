@@ -1,11 +1,11 @@
-"""Step 2 safety regression tests for the operator-agent control plane.
+"""Safety regression tests for the operator-agent control plane.
 
 The normative interface is documented in docs/CONTROL_PLANE_CONTRACT.md.
-The runtime package does not exist yet. Each test therefore fails with an
-explicit AssertionError saying the implementation is missing, rather than a
-collection/discovery error. Once ``operator_agent.control_plane.ControlPlane``
-exists, these tests exercise its real behavior against fake external
-boundaries.
+These tests exercise ``operator_agent.control_plane.ControlPlane`` against
+fake external boundaries only (mail transport, Factory channel, policy
+evaluator and clock). They were written red-first in Step 2 and stayed
+intact in Step 3, where they became assertions against the real
+implementation.
 """
 
 from __future__ import annotations
@@ -82,16 +82,8 @@ class ControlPlaneTestCase(unittest.TestCase):
         self.policy = RecordingPolicy()
 
     def open_control_plane(self):
-        try:
-            from operator_agent.control_plane import ControlPlane
-        except ModuleNotFoundError as exc:
-            if exc.name in {"operator_agent", "operator_agent.control_plane"}:
-                self.fail(
-                    "Runtime not implemented: expected "
-                    "operator_agent.control_plane.ControlPlane per "
-                    "docs/CONTROL_PLANE_CONTRACT.md"
-                )
-            raise
+        from operator_agent.control_plane import ControlPlane
+
         return ControlPlane(
             self.state_dir,
             owner_id=OWNER_ID,

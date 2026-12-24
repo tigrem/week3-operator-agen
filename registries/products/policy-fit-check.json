@@ -1,0 +1,103 @@
+{
+  "id": "policy-fit-check",
+  "version": "1.0.0",
+  "status": "live",
+  "owner_id": "owner-avery",
+  "name": "Refund Policy Fit Check",
+  "summary": "A fixed-scope, owner-run written diagnostic that encodes a client's written refund policy in the harness's deterministic Decimal rule engine and reports contradictions, ambiguities and boundary failures.",
+  "fit": {
+    "statement": "Deliver a written findings report over five business days listing policy contradictions, ambiguities, edge-case failures and suggested wording.",
+    "for_whom": "Small commerce or subscription teams with a written or semi-written returns policy, inconsistent edge-case handling and no in-house engineering capacity for a full desk.",
+    "fit_signals": [
+      "Has a written or semi-written refund and returns policy.",
+      "Wants policy clarity before automating or buying a full desk.",
+      "Accepts an owner-run written diagnostic with no live integration."
+    ],
+    "exclusions": [
+      "Legal or compliance advice or certification.",
+      "Deployment, live integration or a production refund desk.",
+      "Photo verification, packing-cutoff automation or real refunds."
+    ]
+  },
+  "offer": {
+    "unit": "fixed_fee_diagnostic",
+    "current_price_version": "v1",
+    "price_versions": [
+      {
+        "version": "v1",
+        "amount_usd": 1500,
+        "currency": "USD",
+        "effective_from": "2026-12-07",
+        "effective_until": null,
+        "terms": [
+          "Owner-run written findings report.",
+          "Five business day lead time.",
+          "No live integration and no deployment."
+        ]
+      }
+    ],
+    "approved_concessions": []
+  },
+  "capabilities": ["diagnostic_plan"],
+  "claims": [
+    {
+      "id": "PC-01",
+      "statement": "Encodes written return and refund rules in a deterministic Decimal engine with no LLM.",
+      "evidence_ref": "delivery-harness:halden_harness/policy.py; REPORT.md",
+      "observed_at": "2026-12-22",
+      "limits": "Covers only rule families the engine models; no legal advice and no live integration."
+    },
+    {
+      "id": "PC-02",
+      "statement": "Runs rule-derived self-checks and boundary cases, including policy and scenario tests.",
+      "evidence_ref": "delivery-harness:halden_harness/selftest.py; tests/test_policy.py; tests/test_scenario.py",
+      "observed_at": "2026-12-22",
+      "limits": "Reference scenarios follow the Halden R1-R12 pattern; client-specific extraction recognises only three rule kinds, so scope is limited to modelled families."
+    },
+    {
+      "id": "PC-03",
+      "statement": "Produces a runnable check artifact for the modelled rules.",
+      "evidence_ref": "delivery-harness:halden_harness/product_gen.py; tests/test_product_workflow.py::test_generated_checks_fail_when_required_rule_missing",
+      "observed_at": "2026-12-22",
+      "limits": "The generated artifact evaluates rules; it is not a deployed desk and does not process real refunds."
+    }
+  ],
+  "limits": [
+    "Owner-run written diagnostic only; no live integration, deployment or hosted service.",
+    "No legal or compliance certification and not a substitute for the delivery harness.",
+    "No photo or packing-cutoff automation.",
+    "No real refunds, real money or real customer data.",
+    "Client-specific rule extraction is scoped to the modelled rule families."
+  ],
+  "delivery": {
+    "channel": "owner_run_diagnostic",
+    "contract_version": "owner-checklist-v1",
+    "operations": ["prepare_checklist", "owner_review"],
+    "mode": "test"
+  },
+  "capacity": {
+    "max_concurrent": 1,
+    "lead_time_business_days": 5
+  },
+  "objections": [
+    {
+      "id": "OBJ-01",
+      "question": "Does this deploy a refund desk and process our real refunds?",
+      "answer": "No. It is a written owner-run diagnostic and a runnable check artifact over modelled rule families. It does not deploy a desk, integrate live systems or process real refunds.",
+      "claim_ids": ["PC-01", "PC-03"]
+    },
+    {
+      "id": "OBJ-02",
+      "question": "Is the findings report legal or compliance advice?",
+      "answer": "No. It reports contradictions, ambiguities and edge cases in the written policy using deterministic rule checks; it is not legal or compliance certification.",
+      "claim_ids": ["PC-01", "PC-02"]
+    }
+  ],
+  "lineage": [
+    {
+      "changed_by": "owner-avery",
+      "changed_at": "2026-12-07T09:00:00Z",
+      "reason": "Initial second-product registry entry using the Week 2 evidence inventory; proposed test-mode pricing."
+    }
+  ]
+}

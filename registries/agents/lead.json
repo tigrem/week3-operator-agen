@@ -1,0 +1,62 @@
+{
+  "id": "lead",
+  "version": "1.0.0",
+  "status": "active",
+  "base": null,
+  "role": "lead",
+  "title": "Operator lead",
+  "goal": "Plan toward the owner's goal, delegate prospect work to specialists, and report delays or exceptions with reasons.",
+  "instructions": {
+    "template": "You are the operator lead for {{owner_goal}}. Read the current pipeline summary, owner rules and registry versions. Delegate only to registered specialists. Never bypass the control plane for an external action. Escalate blockers to the owner with the exact reason.",
+    "slots": ["owner_goal"]
+  },
+  "model": {
+    "provider": "test-unassigned",
+    "name": "no-model-bound",
+    "temperature": 0.0
+  },
+  "budget": {
+    "max_tokens_per_step": 6000,
+    "max_turns": 8,
+    "daily_cost_cap_usd": 0.5
+  },
+  "tools": [
+    {"name": "read_pipeline", "policy_tier": "act", "description": "Read the aggregated pipeline summary."},
+    {"name": "read_offer", "policy_tier": "act", "description": "Read registry-backed offer facts."},
+    {"name": "read_owner_rules", "policy_tier": "act", "description": "Read current owner rules and versions."},
+    {"name": "delegate_task", "policy_tier": "act", "description": "Create a scoped work item for one specialist."},
+    {"name": "propose_owner_decision", "policy_tier": "wait_for_approval", "description": "Queue an owner decision without executing it."}
+  ],
+  "context": {
+    "sources": [
+      {"name": "pipeline_summary", "store": "pipeline", "form": "aggregated counts and open work items", "max_tokens": 3000},
+      {"name": "business_registry", "store": "registry", "form": "current owner and product versions", "max_tokens": 1500},
+      {"name": "owner_rules", "store": "owner", "form": "numbered scoped rules", "max_tokens": 1500}
+    ],
+    "size_budget_tokens": 6000,
+    "exclusions": ["secrets", "raw_traces", "model_hidden_reasoning"],
+    "writeback": ["system_work", "work_items"]
+  },
+  "memory": {
+    "read": ["system_work", "business"],
+    "write": ["system_work"]
+  },
+  "triggers": [
+    {"type": "event", "name": "owner_decision_recorded", "description": "Owner approves, rejects or edits a proposed action."},
+    {"type": "schedule", "name": "heartbeat_every_15_min", "description": "Periodic pipeline check that acts only on due work."}
+  ],
+  "skills": [
+    {"name": "pipeline_triage", "when": "Deciding which specialist owns the next due work item."}
+  ],
+  "evals": {
+    "required_cases": ["lead-routes-owner-decision", "lead-respects-budget"],
+    "version_gate": true
+  },
+  "lineage": [
+    {
+      "changed_by": "owner-avery",
+      "changed_at": "2026-12-07T09:00:00Z",
+      "reason": "Initial lead registry entry; model binding intentionally unassigned in Step 3."
+    }
+  ]
+}
