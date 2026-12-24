@@ -1,6 +1,6 @@
 # Implementation Plan — TRP2 Week 3 Final Operator Agent
 
-**Status:** Step 3 runtime foundation landed (see §5). Phases 2, 3 and the Phase 5 Factory adapter foundation are implemented against fake boundaries; Phase 6 has its registry/executor foundation only. Phases 4, the rest of Phase 6, and Phases 7–10 remain open. The runtime is test-mode only: no model calls, live mail/Factory calls, Sim Hours contact or sales-week run.
+**Status:** Step 4 scoped memory and context assembly landed (see §6). Phases 2, 3, the Phase 5 Factory adapter foundation and the scoped memory/context foundation (Phase 7 partial) are implemented against fake boundaries; Phases 4, the rest of Phase 6, claim/evidence source precedence, and Phases 7–10 remain open. The runtime is test-mode only: no model calls, live mail/Factory calls, Sim Hours contact or sales-week run.
 **Baseline:** `a75a00a0633ca26ed37bf6488845de16b653fa97`
 **Contract:** `docs/CONTROL_PLANE_CONTRACT.md`
 **Step 3 runtime notes:** `docs/STEP3_RUNTIME_FOUNDATION.md`
@@ -65,14 +65,14 @@
 - **Safety gate:** Test E passes; `accepted:true` never maps directly to `live`; `deploying/change_needs_review` and `failed` are not success; crash after acceptance uses `order_status` with zero extra `submit_order`; crash before acceptance retries same IDs; rejected submission is `failed`; order intent precedes call and approval is required.
 - **Evidence:** green Test E, Factory fake call traces, one-order/one-intent ledger rows across retries/restarts, status state matrix, contract-version mismatch test.
 
-### Phase 6 — Registries in runtime, shared executor, lead and specialist agents (partial in Step 3: registry entries + shared planning executor only)
+### Phase 6 — Registries in runtime, shared executor, lead and specialist agents (partial in Step 3; context recipes and scoped assembly foundation in Step 4)
 
 - **Depends on:** Phases 2–3 (registry loader/ledger); can proceed in parallel with Phase 5 once the seam is stable.
 - **Work:** model providers/gateway abstraction, context assembler with per-agent recipes/budgets/exclusions, shared executor loop, base agent + overrides, lead agent and at least three specialists (research, outreach, conversation, pilot delivery) as registry entries, tool allowlists/policy tiers, budget enforcement, second product P-02 entry executed through the same executor with no product-specific code, P-01 harness entry and evidence links.
 - **Safety gate:** no agent has an ungated external-effect tool; registry-only P-02 run passes; context manifests respect budgets/exclusions and record source versions; agent record version hashes appear in traces; all model calls are test/mocked or explicitly budgeted local test calls.
 - **Evidence:** registry schemas + entries for owner/products/agents; executor/agent unit tests; context manifest dumps; P-01 and P-02 same-executor traces; architecture decision notes (one agent vs several, with measured cost/benefit where available).
 
-### Phase 7 — Context, memory, evidence/claims and source precedence (pending)
+### Phase 7 — Context, memory, evidence/claims and source precedence (partial in Step 4: scoped memory + context recipes/assembly; claim/evidence index, source precedence at dispatch, owner edit propagation remain open)
 
 - **Depends on:** Phases 3 and 6.
 - **Work:** scoped memory stores (prospect/person, system work, business), source/time/supersedes/forget, append-only opt-out; commitment entries injected through compaction; claim/evidence index derived from product registry; current price/rule version resolution at dispatch; owner edit propagation; source-of-truth precedence checks; cost tracking per agent/day and secrets redaction; trace emission for context/model/tool/gate/result.
@@ -191,3 +191,40 @@ Critical path to a credible safety demonstration: **Phase 2 → Phase 3 → Phas
   evidence); no mail receipt query so `in_flight` mail stays `uncertain`;
   no live Factory/mail/Sim Hours validation and none attempted; admin/CLI
   for approvals and kill switch not built (Python seam only).
+
+
+## 6. Step 4 status — scoped memory and context assembly
+
+### 6.1 Completed in this step
+
+- **Phase 6 (partial):** registry entries declare `context.recipe`; new
+  registry kind for context recipes, with
+  `registries/schemas/context_recipe.schema.json` and
+  `registries/recipes/*.json`; the loader cross-checks agent recipe
+  references, recipe/agent source agreement and memory category coverage.
+- **Phase 7 (partial):** `operator_agent/memory/` with SQLite-backed
+  durable records (categories prospect/system_work/business), explicit
+  record/retrieve/supersede/expire/forget, scope validation (owner, product,
+  prospect, agent visibility), audit events, supersession chains, derived
+  provenance, conflict preservation and forgetting as logical suppression
+  plus content scrub (never claimed as physical erasure). `operator_agent/context/`
+  provides a deterministic recipe-driven assembler: source-of-truth
+  precedence, scope filtering, staleness/expiry rules, redaction of
+  secret-like values and excluded fields, required-field enforcement,
+  record and char/byte budgets (no tokenizer; token counting is declared
+  not computed), conflict resolution on `fact_key`, provenance and
+  metadata-only exclusion reporting, deterministic output, and fail-closed
+  unknown agent/recipe/scope handling.
+- **Integration:** the shared executor can be wired with an optional
+  context assembler; planning only, no product-specific branches; context
+  recipe version, source record IDs, exclusions and a content hash are
+  recorded in traces/memory audit without full content.
+
+### 6.2 Remaining work (not started or partial)
+
+- Phase 4 checkpoints; claim/evidence index and source-of-truth precedence
+  at dispatch; owner edit propagation; Phase 6 runtime model/tool/budget
+  execution; token counting with a tokenizer (not available); a real
+  multi-prospect persona expansion of memory beyond current scope filters.
+- Phases 8–10 (simulated market, evals, Final artifacts) still require
+  explicit owner authorisation.

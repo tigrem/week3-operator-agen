@@ -12,6 +12,7 @@ from .loader import (
     AgentConfig,
     OwnerConfig,
     ProductConfig,
+    RecipeConfig,
     Registry,
     load_registry,
 )
@@ -24,6 +25,7 @@ __all__ = [
     "InvalidReferenceError",
     "OwnerConfig",
     "ProductConfig",
+    "RecipeConfig",
     "Registry",
     "RegistryError",
     "SchemaValidationError",

@@ -29,11 +29,14 @@
     {"name": "update_system_work", "policy_tier": "act", "description": "Record order state and customer-update work items."}
   ],
   "context": {
+    "recipe": "recipe-pilot-delivery",
     "sources": [
       {"name": "approved_scope", "store": "owner", "form": "owner approval, signed scope and payload snapshot", "max_tokens": 2000},
       {"name": "product_delivery_config", "store": "registry", "form": "registered channel, operations and contract version", "max_tokens": 1500},
       {"name": "order_status", "store": "pipeline", "form": "last observed Factory order_status response", "max_tokens": 1000},
-      {"name": "owner_rules", "store": "owner", "form": "pilot approval and delivery rules", "max_tokens": 1000}
+      {"name": "owner_rules", "store": "owner", "form": "pilot approval and delivery rules", "max_tokens": 1000},
+      {"name": "system_work_memory", "store": "memory", "form": "order state and system work notes", "max_tokens": 1000},
+      {"name": "business_memory", "store": "memory", "form": "owner decisions, terms and policy changes", "max_tokens": 1000}
     ],
     "size_budget_tokens": 5500,
     "exclusions": ["secrets", "raw_traces", "other_prospects", "model_hidden_reasoning"],

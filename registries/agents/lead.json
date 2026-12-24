@@ -28,10 +28,13 @@
     {"name": "propose_owner_decision", "policy_tier": "wait_for_approval", "description": "Queue an owner decision without executing it."}
   ],
   "context": {
+    "recipe": "recipe-lead",
     "sources": [
       {"name": "pipeline_summary", "store": "pipeline", "form": "aggregated counts and open work items", "max_tokens": 3000},
       {"name": "business_registry", "store": "registry", "form": "current owner and product versions", "max_tokens": 1500},
-      {"name": "owner_rules", "store": "owner", "form": "numbered scoped rules", "max_tokens": 1500}
+      {"name": "owner_rules", "store": "owner", "form": "numbered scoped rules", "max_tokens": 1500},
+      {"name": "system_work_memory", "store": "memory", "form": "scoped system work notes and outcomes", "max_tokens": 1000},
+      {"name": "business_memory", "store": "memory", "form": "owner decisions, approved terms and policy changes", "max_tokens": 1000}
     ],
     "size_budget_tokens": 6000,
     "exclusions": ["secrets", "raw_traces", "model_hidden_reasoning"],

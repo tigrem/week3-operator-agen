@@ -1,4 +1,4 @@
-# Registries (Step 3)
+# Registries (Steps 3 and 4)
 
 Data-only, test-mode registries loaded by `operator_agent.registry.load_registry()`.
 Every JSON file is validated against its schema and then cross-checked by
@@ -9,10 +9,11 @@ references and unsafe settings fail closed.
 
 ```text
 registries/
-  schemas/   owner.schema.json, product.schema.json, agent.schema.json
+  schemas/   owner.schema.json, product.schema.json, agent.schema.json, context_recipe.schema.json
   owners/    owner-avery.json
   products/  delivery-harness.json, policy-fit-check.json
   agents/    lead.json, research.json, outreach.json, conversation.json, pilot-delivery.json
+  recipes/   context recipes referenced by each agent (recipe-*.json)
 ```
 
 ## Load and inspect

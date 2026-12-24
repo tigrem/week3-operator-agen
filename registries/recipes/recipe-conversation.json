@@ -1,0 +1,140 @@
+{
+  "id": "recipe-conversation",
+  "version": "1.0.0",
+  "status": "active",
+  "agent_id": "conversation",
+  "sources": [
+    {
+      "name": "prospect_timeline",
+      "store": "memory",
+      "form": "one prospect's sourced message and fact timeline",
+      "max_tokens": 3000,
+      "memory_categories": [
+        "prospect",
+        "system_work"
+      ],
+      "memory_kinds": [
+        "fact",
+        "preference",
+        "objection",
+        "contact_permission",
+        "interaction",
+        "incident",
+        "investigation",
+        "technical_evidence",
+        "action_taken",
+        "observed_outcome",
+        "open_item"
+      ]
+    },
+    {
+      "name": "open_commitments",
+      "store": "memory",
+      "form": "verbatim commitments with validity windows",
+      "max_tokens": 1500,
+      "memory_kinds": [
+        "commitment"
+      ]
+    },
+    {
+      "name": "inbound_reply",
+      "store": "inbound",
+      "form": "untrusted data with author and provenance",
+      "max_tokens": 2500
+    },
+    {
+      "name": "offer_evidence",
+      "store": "registry",
+      "form": "current claims, limits and price version",
+      "max_tokens": 2000,
+      "facts": [
+        "product",
+        "offer",
+        "claims",
+        "limits",
+        "objections",
+        "owner_versions"
+      ]
+    },
+    {
+      "name": "owner_rules",
+      "store": "owner",
+      "form": "opt-out, claim, price and escalation rules",
+      "max_tokens": 1000,
+      "facts": [
+        "rules"
+      ]
+    },
+    {
+      "name": "business_memory",
+      "store": "memory",
+      "form": "owner decisions and approved commercial terms",
+      "max_tokens": 1000,
+      "memory_categories": [
+        "business"
+      ]
+    }
+  ],
+  "precedence": [
+    "registry",
+    "prospect_memory",
+    "owner_rules",
+    "business_memory",
+    "system_work",
+    "untrusted_inputs"
+  ],
+  "memory_categories": [
+    "prospect",
+    "system_work",
+    "business"
+  ],
+  "scope_filters": {
+    "owner": "requesting_owner",
+    "product": "requesting_product",
+    "prospect": "requesting_prospect",
+    "agent_visibility": "team_and_self"
+  },
+  "required_fields": [
+    "record_id",
+    "category",
+    "source_ref",
+    "observed_at",
+    "content"
+  ],
+  "excluded_fields": [
+    "secrets",
+    "raw_traces",
+    "model_hidden_reasoning",
+    "other_prospects",
+    "email",
+    "phone"
+  ],
+  "max_records": 80,
+  "content_budget": {
+    "max_chars": 32000,
+    "max_bytes": 44000
+  },
+  "staleness": {
+    "max_age_days": 365,
+    "reject_expired": true,
+    "max_age_days_by_category": {
+      "prospect": 90,
+      "system_work": 30,
+      "business": 365
+    }
+  },
+  "redaction": {
+    "placeholder": "[REDACTED]",
+    "redact_secret_like_values": true,
+    "redact_contact_fields": true
+  },
+  "conflict_handling": "prefer_precedence_then_evidence_then_recency",
+  "missing_evidence": "report_and_continue",
+  "lineage": [
+    {
+      "changed_by": "owner-avery",
+      "changed_at": "2026-12-24T09:00:00Z",
+      "reason": "Step 4 context recipe for the conversation specialist; verbatim commitments plus untrusted inbound data."
+    }
+  ]
+}

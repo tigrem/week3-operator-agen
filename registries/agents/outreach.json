@@ -29,11 +29,13 @@
     {"name": "update_prospect_memory", "policy_tier": "act", "description": "Record outreach state in system work and prospect memory."}
   ],
   "context": {
+    "recipe": "recipe-outreach",
     "sources": [
       {"name": "prospect_record", "store": "memory", "form": "one prospect's sourced facts and contactability", "max_tokens": 2000},
       {"name": "offer_evidence", "store": "registry", "form": "current claims, limits and price version", "max_tokens": 2000},
       {"name": "approved_template", "store": "owner", "form": "owner-approved message template version", "max_tokens": 1000},
-      {"name": "owner_rules", "store": "owner", "form": "contact cadence and claim rules", "max_tokens": 1000}
+      {"name": "owner_rules", "store": "owner", "form": "contact cadence and claim rules", "max_tokens": 1000},
+      {"name": "business_memory", "store": "memory", "form": "owner decisions and approved commercial terms", "max_tokens": 1000}
     ],
     "size_budget_tokens": 6000,
     "exclusions": ["secrets", "raw_traces", "other_prospects", "model_hidden_reasoning"],

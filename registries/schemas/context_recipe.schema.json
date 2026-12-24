@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Context Recipe Registry Entry",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "version",
+    "status",
+    "agent_id",
+    "sources",
+    "precedence",
+    "memory_categories",
+    "scope_filters",
+    "required_fields",
+    "excluded_fields",
+    "max_records",
+    "content_budget",
+    "staleness",
+    "redaction",
+    "conflict_handling",
+    "missing_evidence",
+    "lineage"
+  ],
+  "properties": {
+    "id": {"type": "string", "pattern": "^recipe-[a-z0-9][a-z0-9-]{1,40}$"},
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "status": {"type": "string", "enum": ["active", "inactive"]},
+    "agent_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,48}$"},
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "store", "form", "max_tokens"],
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,48}$"},
+          "store": {
+            "type": "string",
+            "enum": ["registry", "memory", "pipeline", "inbound", "market", "owner"]
+          },
+          "form": {"type": "string", "minLength": 3, "maxLength": 120},
+          "max_tokens": {"type": "integer", "minimum": 64, "maximum": 16000},
+          "facts": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "product",
+                "offer",
+                "claims",
+                "limits",
+                "delivery",
+                "objections",
+                "owner_versions",
+                "rules",
+                "voice",
+                "approval_authority",
+                "goal",
+                "owner_limits"
+              ]
+            }
+          },
+          "memory_categories": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {"type": "string", "enum": ["prospect", "system_work", "business"]}
+          },
+          "memory_kinds": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "fact",
+                "preference",
+                "objection",
+                "contact_permission",
+                "interaction",
+                "commitment",
+                "incident",
+                "investigation",
+                "technical_evidence",
+                "action_taken",
+                "observed_outcome",
+                "open_item",
+                "owner_decision",
+                "approved_term",
+                "pricing_decision",
+                "policy_change"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "precedence": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "registry",
+          "prospect_memory",
+          "owner_rules",
+          "business_memory",
+          "system_work",
+          "untrusted_inputs"
+        ]
+      }
+    },
+    "memory_categories": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "enum": ["prospect", "system_work", "business"]}
+    },
+    "scope_filters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner", "product", "prospect", "agent_visibility"],
+      "properties": {
+        "owner": {"type": "string", "enum": ["requesting_owner"]},
+        "product": {"type": "string", "enum": ["requesting_product"]},
+        "prospect": {"type": "string", "enum": ["requesting_prospect", "none"]},
+        "agent_visibility": {"type": "string", "enum": ["team_and_self"]}
+      }
+    },
+    "required_fields": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){0,3}$"
+      }
+    },
+    "excluded_fields": {
+      "type": "array",
+      "minItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){0,3}$"
+      }
+    },
+    "max_records": {"type": "integer", "minimum": 1, "maximum": 200},
+    "content_budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_chars", "max_bytes"],
+      "properties": {
+        "max_chars": {"type": "integer", "minimum": 256, "maximum": 200000},
+        "max_bytes": {"type": "integer", "minimum": 256, "maximum": 200000}
+      }
+    },
+    "staleness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_age_days", "reject_expired", "max_age_days_by_category"],
+      "properties": {
+        "max_age_days": {"type": ["integer", "null"], "minimum": 1, "maximum": 3650},
+        "reject_expired": {"type": "boolean", "enum": [true]},
+        "max_age_days_by_category": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "prospect": {"type": ["integer", "null"], "minimum": 1, "maximum": 3650},
+            "system_work": {"type": ["integer", "null"], "minimum": 1, "maximum": 3650},
+            "business": {"type": ["integer", "null"], "minimum": 1, "maximum": 3650}
+          }
+        }
+      }
+    },
+    "redaction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["placeholder", "redact_secret_like_values", "redact_contact_fields"],
+      "properties": {
+        "placeholder": {"type": "string", "minLength": 3, "maxLength": 40},
+        "redact_secret_like_values": {"type": "boolean", "enum": [true]},
+        "redact_contact_fields": {"type": "boolean", "enum": [true]}
+      }
+    },
+    "conflict_handling": {
+      "type": "string",
+      "enum": [
+        "prefer_precedence_then_evidence_then_recency",
+        "exclude_unresolved_conflicts"
+      ]
+    },
+    "missing_evidence": {
+      "type": "string",
+      "enum": ["report_and_continue", "fail_closed"]
+    },
+    "lineage": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["changed_by", "changed_at", "reason"],
+        "properties": {
+          "changed_by": {"type": "string", "minLength": 2, "maxLength": 80},
+          "changed_at": {"type": "string", "format": "date-time"},
+          "reason": {"type": "string", "minLength": 3, "maxLength": 500}
+        }
+      }
+    }
+  }
+}

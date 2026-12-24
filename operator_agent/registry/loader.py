@@ -21,8 +21,36 @@ from .schema import SchemaValidator, _validate_schema_definition
 
 DEFAULT_REGISTRY_DIR = Path(__file__).resolve().parents[2] / "registries"
 
-_KINDS = ("owner", "product", "agent")
-_SCHEMA_FILES = {kind: f"{kind}.schema.json" for kind in _KINDS}
+_KINDS = ("owner", "product", "agent", "recipe")
+_SCHEMA_FILES = {
+    "owner": "owner.schema.json",
+    "product": "product.schema.json",
+    "agent": "agent.schema.json",
+    "recipe": "context_recipe.schema.json",
+}
+_CANONICAL_PRECEDENCE = (
+    "registry",
+    "prospect_memory",
+    "owner_rules",
+    "business_memory",
+    "system_work",
+    "untrusted_inputs",
+)
+_REGISTRY_FACTS = frozenset(
+    {"product", "offer", "claims", "limits", "delivery", "objections", "owner_versions"}
+)
+_OWNER_FACTS = frozenset(
+    {"rules", "voice", "approval_authority", "goal", "owner_limits"}
+)
+_RECIPE_REQUIRED_EXCLUSIONS = frozenset(
+    {"secrets", "raw_traces", "model_hidden_reasoning"}
+)
+_RECIPE_SCOPE_VALUES = {
+    "owner": frozenset({"requesting_owner"}),
+    "product": frozenset({"requesting_product"}),
+    "prospect": frozenset({"requesting_prospect", "none"}),
+    "agent_visibility": frozenset({"team_and_self"}),
+}
 _FORBIDDEN_DIRECT_TOOLS = frozenset(
     {
         "send_mail",
@@ -110,10 +138,15 @@ class AgentConfig(ValidatedRecord):
     entry_type = "agent"
 
 
+class RecipeConfig(ValidatedRecord):
+    entry_type = "recipe"
+
+
 _RECORD_CLASSES = {
     "owner": OwnerConfig,
     "product": ProductConfig,
     "agent": AgentConfig,
+    "recipe": RecipeConfig,
 }
 
 
@@ -153,15 +186,18 @@ class Registry:
         owners: Mapping[str, OwnerConfig],
         products: Mapping[str, ProductConfig],
         agents: Mapping[str, AgentConfig],
+        recipes: Mapping[str, RecipeConfig] | None = None,
     ) -> None:
         self._owners = dict(owners)
         self._products = dict(products)
         self._agents = dict(agents)
+        self._recipes = dict(recipes or {})
         self.version_hash = sha256_hex(
             {
                 "owners": {k: v.version_hash for k, v in sorted(self._owners.items())},
                 "products": {k: v.version_hash for k, v in sorted(self._products.items())},
                 "agents": {k: v.version_hash for k, v in sorted(self._agents.items())},
+                "recipes": {k: v.version_hash for k, v in sorted(self._recipes.items())},
             }
         )
 
@@ -176,6 +212,10 @@ class Registry:
     @property
     def agents(self) -> dict[str, AgentConfig]:
         return dict(self._agents)
+
+    @property
+    def recipes(self) -> dict[str, RecipeConfig]:
+        return dict(self._recipes)
 
     def owner(self, owner_id: str) -> OwnerConfig:
         try:
@@ -195,12 +235,19 @@ class Registry:
         except KeyError as exc:
             raise KeyError(f"unknown agent id {agent_id!r}") from exc
 
+    def recipe(self, recipe_id: str) -> RecipeConfig:
+        try:
+            return self._recipes[recipe_id]
+        except KeyError as exc:
+            raise KeyError(f"unknown recipe id {recipe_id!r}") from exc
+
     def snapshot(self) -> dict[str, Any]:
         return {
             "version_hash": self.version_hash,
             "owners": {k: v.to_dict() for k, v in self._owners.items()},
             "products": {k: v.to_dict() for k, v in self._products.items()},
             "agents": {k: v.to_dict() for k, v in self._agents.items()},
+            "recipes": {k: v.to_dict() for k, v in self._recipes.items()},
         }
 
 
@@ -414,10 +461,155 @@ def _validate_agent(
         )
 
 
+def _validate_recipe(
+    recipe: RecipeConfig,
+    *,
+    agents: Mapping[str, AgentConfig],
+) -> str:
+    data = recipe.to_dict()
+    agent_id = data["agent_id"]
+    if agent_id not in agents:
+        raise InvalidReferenceError(
+            f"{recipe.id}: unknown agent_id {agent_id!r}"
+        )
+    agent = agents[agent_id].to_dict()
+    if agent["context"].get("recipe") != recipe.id:
+        raise InvalidReferenceError(
+            f"{recipe.id}: agent {agent_id} does not reference this recipe "
+            f"(references {agent['context'].get('recipe')!r})"
+        )
+    if agent["status"] == "active":
+        _require(
+            data["status"] == "active",
+            f"{recipe.id}: active agent {agent_id} requires an active recipe",
+        )
+    _require(
+        list(data["precedence"]) == list(_CANONICAL_PRECEDENCE),
+        f"{recipe.id}: precedence must match the contract source-of-truth order "
+        f"{list(_CANONICAL_PRECEDENCE)}",
+    )
+    agent_sources = {source["name"]: source for source in agent["context"]["sources"]}
+    recipe_sources = {source["name"]: source for source in data["sources"]}
+    _require(
+        set(recipe_sources) == set(agent_sources),
+        f"{recipe.id}: recipe sources must match the agent context sources",
+    )
+    size_budget_tokens = agent["context"]["size_budget_tokens"]
+    for name, recipe_source in recipe_sources.items():
+        for field in ("store", "form", "max_tokens"):
+            _require(
+                recipe_source[field] == agent_sources[name][field],
+                f"{recipe.id}: source {name!r} {field} differs from agent context",
+            )
+        _require(
+            recipe_source["max_tokens"] <= size_budget_tokens,
+            f"{recipe.id}: source {name!r} max_tokens exceeds the agent context budget",
+        )
+    memory_categories = set(data["memory_categories"])
+    _require(
+        memory_categories <= set(agent["memory"]["read"]),
+        f"{recipe.id}: recipe memory categories exceed agent read scope",
+    )
+    scope = data["scope_filters"]
+    for key, allowed in _RECIPE_SCOPE_VALUES.items():
+        _require(
+            scope.get(key) in allowed,
+            f"{recipe.id}: unsafe scope filter {key}={scope.get(key)!r}",
+        )
+    has_prospect = "prospect" in memory_categories
+    if scope["prospect"] == "none":
+        _require(
+            not has_prospect,
+            f"{recipe.id}: prospect scope 'none' cannot include prospect memory",
+        )
+    else:
+        _require(
+            has_prospect,
+            f"{recipe.id}: prospect scope 'requesting_prospect' requires prospect memory",
+        )
+    covered_categories: set[str] = set()
+    for source in data["sources"]:
+        store = source["store"]
+        has_facts = "facts" in source
+        has_categories = "memory_categories" in source
+        has_kinds = "memory_kinds" in source
+        if store == "registry":
+            _require(
+                has_facts and not has_categories and not has_kinds,
+                f"{recipe.id}: registry source {source['name']!r} requires facts only",
+            )
+            _require(
+                set(source["facts"]) <= _REGISTRY_FACTS,
+                f"{recipe.id}: registry source {source['name']!r} has unknown facts",
+            )
+        elif store == "owner":
+            _require(
+                has_facts and not has_categories and not has_kinds,
+                f"{recipe.id}: owner source {source['name']!r} requires facts only",
+            )
+            _require(
+                set(source["facts"]) <= _OWNER_FACTS,
+                f"{recipe.id}: owner source {source['name']!r} has unknown facts",
+            )
+        elif store == "memory":
+            _require(
+                not has_facts,
+                f"{recipe.id}: memory source {source['name']!r} cannot declare facts",
+            )
+            categories = set(source.get("memory_categories", memory_categories))
+            _require(
+                categories <= memory_categories,
+                f"{recipe.id}: memory source {source['name']!r} categories exceed recipe categories",
+            )
+            covered_categories |= categories
+        else:
+            _require(
+                not has_facts and not has_categories and not has_kinds,
+                f"{recipe.id}: source {source['name']!r} cannot declare registry/owner/memory selectors",
+            )
+    _require(
+        covered_categories == memory_categories,
+        f"{recipe.id}: memory sources must cover every recipe memory category",
+    )
+    required_exclusions = set(_RECIPE_REQUIRED_EXCLUSIONS)
+    if agent["role"] == "specialist":
+        required_exclusions.add("other_prospects")
+    excluded_fields = set(data["excluded_fields"])
+    _require(
+        required_exclusions <= excluded_fields,
+        f"{recipe.id}: excluded_fields missing {sorted(required_exclusions - excluded_fields)}",
+    )
+    _require(
+        set(agent["context"]["exclusions"]) <= excluded_fields,
+        f"{recipe.id}: excluded_fields must cover agent context exclusions",
+    )
+    _require(
+        data["staleness"]["reject_expired"] is True,
+        f"{recipe.id}: staleness.reject_expired must be true",
+    )
+    budget = data["content_budget"]
+    _require(
+        budget["max_chars"] <= size_budget_tokens * 8,
+        f"{recipe.id}: content_budget.max_chars exceeds the agent context budget envelope",
+    )
+    _require(
+        budget["max_bytes"] <= size_budget_tokens * 12,
+        f"{recipe.id}: content_budget.max_bytes exceeds the agent context budget envelope",
+    )
+    redaction = data["redaction"]
+    _require(
+        redaction["redact_secret_like_values"] is True
+        and redaction["redact_contact_fields"] is True,
+        f"{recipe.id}: redaction flags must be enabled",
+    )
+    return agent_id
+
+
 def _validate_cross(
     owners: Mapping[str, OwnerConfig],
     products: Mapping[str, ProductConfig],
     agents: Mapping[str, AgentConfig],
+    recipes: Mapping[str, RecipeConfig],
 ) -> None:
     if not owners:
         raise RegistryError("owner registry must contain at least one entry")
@@ -466,6 +658,22 @@ def _validate_cross(
     for agent in agents.values():
         _validate_agent(agent, agents=agents, owners=owners)
 
+    recipe_by_agent: dict[str, str] = {}
+    for recipe in recipes.values():
+        recipe_agent_id = _validate_recipe(recipe, agents=agents)
+        if recipe_agent_id in recipe_by_agent:
+            raise DuplicateIdentifierError(
+                f"agent {recipe_agent_id!r} is referenced by multiple recipes: "
+                f"{recipe_by_agent[recipe_agent_id]!r} and {recipe.id!r}"
+            )
+        recipe_by_agent[recipe_agent_id] = recipe.id
+    for agent in agents.values():
+        reference = agent.get("context", {}).get("recipe")
+        if reference not in recipes:
+            raise InvalidReferenceError(
+                f"{agent.id}: unknown context recipe {reference!r}"
+            )
+
     active = [a for a in agents.values() if a.get("status") == "active"]
     leads = [a for a in active if a.get("role") == "lead"]
     specialists = [a for a in active if a.get("role") == "specialist"]
@@ -503,14 +711,17 @@ def load_registry(root: str | Path | None = None) -> Registry:
     owners_raw = _load_entries(registry_root / "owners", kind="owner", validator=validator)
     products_raw = _load_entries(registry_root / "products", kind="product", validator=validator)
     agents_raw = _load_entries(registry_root / "agents", kind="agent", validator=validator)
+    recipes_raw = _load_entries(registry_root / "recipes", kind="recipe", validator=validator)
     owners = {key: value for key, value in owners_raw.items()}
     products = {key: value for key, value in products_raw.items()}
     agents = {key: value for key, value in agents_raw.items()}
+    recipes = {key: value for key, value in recipes_raw.items()}
     assert all(isinstance(v, OwnerConfig) for v in owners.values())
     assert all(isinstance(v, ProductConfig) for v in products.values())
     assert all(isinstance(v, AgentConfig) for v in agents.values())
-    _validate_cross(owners, products, agents)  # type: ignore[arg-type]
-    return Registry(owners, products, agents)  # type: ignore[arg-type]
+    assert all(isinstance(v, RecipeConfig) for v in recipes.values())
+    _validate_cross(owners, products, agents, recipes)  # type: ignore[arg-type]
+    return Registry(owners, products, agents, recipes)  # type: ignore[arg-type]
 
 
 def registry_snapshot_hash(registry: Registry) -> str:

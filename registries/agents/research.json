@@ -28,10 +28,13 @@
     {"name": "propose_message_template", "policy_tier": "wait_for_approval", "description": "Propose a template for owner approval."}
   ],
   "context": {
+    "recipe": "recipe-research",
     "sources": [
       {"name": "market_notes", "store": "market", "form": "synthetic company and persona records", "max_tokens": 3000},
       {"name": "product_registry", "store": "registry", "form": "current fit criteria, claims and limits", "max_tokens": 2000},
-      {"name": "owner_rules", "store": "owner", "form": "numbered scoped rules", "max_tokens": 1000}
+      {"name": "owner_rules", "store": "owner", "form": "numbered scoped rules", "max_tokens": 1000},
+      {"name": "prospect_memory", "store": "memory", "form": "one prospect's sourced facts and preferences", "max_tokens": 1500},
+      {"name": "business_memory", "store": "memory", "form": "owner decisions and approved commercial terms", "max_tokens": 500}
     ],
     "size_budget_tokens": 6000,
     "exclusions": ["secrets", "raw_traces", "other_prospects", "model_hidden_reasoning"],

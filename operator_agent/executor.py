@@ -12,6 +12,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
+from .context.errors import ContextAssemblyError
 from .registry.loader import ProductConfig, Registry, _REQUIRED_FACTORY_OPERATIONS
 
 CapabilityHandler = Callable[[ProductConfig, Mapping[str, Any]], dict[str, Any]]
@@ -147,11 +148,17 @@ class SharedExecutor:
         registry: Registry,
         *,
         handlers: Mapping[str, CapabilityHandler] | None = None,
+        context_assembler: Any = None,
     ) -> None:
         self._registry = registry
         self._handlers: dict[str, CapabilityHandler] = dict(
             default_capability_handlers() if handlers is None else handlers
         )
+        if context_assembler is not None and not callable(
+            getattr(context_assembler, "assemble", None)
+        ):
+            raise TypeError("context_assembler must provide callable assemble()")
+        self._context_assembler = context_assembler
 
     @property
     def supported_capabilities(self) -> tuple[str, ...]:
@@ -216,6 +223,73 @@ class SharedExecutor:
             return self._reject(
                 trace, product_id, capability, product.version, "invalid_input"
             )
+        assembled = None
+        if self._context_assembler is not None:
+            agent_id = payload.get("agent_id")
+            if not isinstance(agent_id, str) or not agent_id.strip():
+                trace.append(
+                    {
+                        "event": "context_assembly_rejected",
+                        "reason": "agent_required",
+                    }
+                )
+                return self._reject(
+                    trace, product_id, capability, product.version, "agent_required"
+                )
+            source_inputs = payload.get("source_inputs")
+            if source_inputs is not None and not isinstance(source_inputs, Mapping):
+                trace.append(
+                    {
+                        "event": "context_assembly_rejected",
+                        "reason": "invalid_context_inputs",
+                    }
+                )
+                return self._reject(
+                    trace,
+                    product_id,
+                    capability,
+                    product.version,
+                    "invalid_context_inputs",
+                )
+            try:
+                assembled = self._context_assembler.assemble(
+                    agent_id,
+                    product_id=product_id,
+                    prospect_id=payload.get("prospect_id"),
+                    inputs=source_inputs,
+                )
+            except ContextAssemblyError as exc:
+                trace.append(
+                    {
+                        "event": "context_assembly_rejected",
+                        "agent_id": agent_id,
+                        "reason": exc.reason,
+                    }
+                )
+                return self._reject(
+                    trace, product_id, capability, product.version, exc.reason
+                )
+            manifest = assembled.manifest
+            trace.append(
+                {
+                    "event": "context_assembled",
+                    "agent_id": assembled.agent_id,
+                    "agent_version": manifest["agent_version"],
+                    "agent_hash": manifest["agent_hash"],
+                    "recipe_id": manifest["recipe_id"],
+                    "recipe_version": manifest["recipe_version"],
+                    "recipe_hash": manifest["recipe_hash"],
+                    "content_hash": manifest["content_hash"],
+                    "source_record_ids": list(manifest["source_record_ids"]),
+                    "exclusions": deepcopy(manifest["exclusions"]),
+                    "size_chars": manifest["size_chars"],
+                    "size_bytes": manifest["size_bytes"],
+                    "size_budget_chars": manifest["size_budget_chars"],
+                    "size_budget_bytes": manifest["size_budget_bytes"],
+                    "budget_truncated": manifest["budget_truncated"],
+                    "missing_sources": list(manifest["missing_sources"]),
+                }
+            )
         try:
             plan = handler(product, payload)
         except WorkflowRejected as exc:
@@ -236,6 +310,10 @@ class SharedExecutor:
                 plan=None,
                 trace=tuple(trace),
             )
+        plan = deepcopy(plan)
+        if assembled is not None:
+            plan["context"] = [deepcopy(item) for item in assembled.items]
+            plan["context_manifest"] = deepcopy(assembled.manifest)
         trace.append(
             {
                 "event": "workflow_completed",
@@ -250,7 +328,7 @@ class SharedExecutor:
             product_version=product.version,
             capability=capability,
             workflow=capability,
-            plan=deepcopy(plan),
+            plan=plan,
             trace=tuple(trace),
         )
 

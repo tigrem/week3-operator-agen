@@ -83,8 +83,9 @@
     "context": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["sources", "size_budget_tokens", "exclusions", "writeback"],
+      "required": ["recipe", "sources", "size_budget_tokens", "exclusions", "writeback"],
       "properties": {
+        "recipe": {"type": "string", "pattern": "^recipe-[a-z0-9][a-z0-9-]{1,40}$"},
         "sources": {
           "type": "array",
           "minItems": 1,
