@@ -1,6 +1,6 @@
 # Implementation Plan — TRP2 Week 3 Final Operator Agent
 
-**Status:** Step 4 scoped memory and context assembly landed (see §6). Phases 2, 3, the Phase 5 Factory adapter foundation and the scoped memory/context foundation (Phase 7 partial) are implemented against fake boundaries; Phases 4, the rest of Phase 6, claim/evidence source precedence, and Phases 7–10 remain open. The runtime is test-mode only: no model calls, live mail/Factory calls, Sim Hours contact or sales-week run.
+**Status:** Step 5 durable workflow checkpoints and resumable execution landed (see §7). Phases 2, 3, the Phase 5 Factory adapter foundation, the scoped memory/context foundation (Phase 7 partial) and Phase 4 partial are implemented against fake boundaries; the rest of Phase 4, claim/evidence source precedence, the rest of Phase 6, and Phases 7–10 remain open. The runtime is test-mode only: no model calls, live mail/Factory calls, Sim Hours contact or sales-week run.
 **Baseline:** `a75a00a0633ca26ed37bf6488845de16b653fa97`
 **Contract:** `docs/CONTROL_PLANE_CONTRACT.md`
 **Step 3 runtime notes:** `docs/STEP3_RUNTIME_FOUNDATION.md`
@@ -51,7 +51,7 @@
 - **Safety gate:** Tests A, B and D pass; no external network/live mail; blocked actions create no external-effect intent and never touch transport; crash after transport acceptance yields `uncertain` with zero resends; kill switch blocks all consequential paths and blocked work does not auto-fire on resume.
 - **Evidence:** green Test A/B/D results, ledger/audit traces, negative tests for policy denial/approval mismatch/expiry/kill switch/opt-out, plus normal-cadence positive test.
 
-### Phase 4 — Checkpointing, recovery worker, triggers, scheduler and heartbeat (pending; only the Step 3 control-plane `recover_in_flight()` seam exists)
+### Phase 4 — Checkpointing, recovery worker, triggers, scheduler and heartbeat (partial in Step 5: durable workflow runs, checkpoints, leases/heartbeat; recovery worker, triggers and single-writer/lease enforcement remain open)
 
 - **Depends on:** Phase 3.
 - **Work:** durable run checkpoints and step trace hook; startup/resume reconciliation; trigger handlers for inbound replies/new prospects/owner decisions/pilot status/follow-up times with event dedupe keys; timer cancellation/state-version checks; heartbeat that acts only when needed; single-writer/lease enforcement.
@@ -228,3 +228,36 @@ Critical path to a credible safety demonstration: **Phase 2 → Phase 3 → Phas
   multi-prospect persona expansion of memory beyond current scope filters.
 - Phases 8–10 (simulated market, evals, Final artifacts) still require
   explicit owner authorisation.
+## 7. Step 5 status — durable workflow checkpoints and resumable execution
+
+### 7.1 Completed in this step
+
+- Durable workflow runs with stable workflow id, type, versioned
+  definition, product/owner scope, correlation id, current step, state,
+  failure reason, and step attempt counts/results.
+- Workflow states `pending`, `running`, `waiting_external`,
+  `waiting_approval`, `paused`, `completed`, `failed`, `cancelled` with
+  a guarded transition table; terminal states have no outgoing edges.
+- Checkpoints after each successfully completed step (seq, step id,
+  payload, SHA-256 integrity hash); corrupted/missing checkpoints are
+  rejected on read.
+- Advance/resume semantics: internal steps complete and checkpoint;
+  external steps wait in `waiting_external` and are reconciled against
+  the control-plane ledger by deterministic idempotency key
+  (confirmed completes; failed/uncertain fails the step, no resend);
+  approval steps wait in `waiting_approval` until the approval is
+  recorded.
+- Crash-injection hooks (`before_step`, `after_step_success`) in
+  `WorkflowManager.advance`; completed steps are never re-run.
+- Owner-authorized pause/resume/cancel; guarded step transitions.
+- Scheduler lease support: claim, heartbeat, release, expiry and safe
+  reclaim; deterministic clock injection.
+- Tests: `tests/test_workflows.py` (25 tests) plus the unchanged prior
+  suites (153 total).
+
+### 7.2 Remaining work (not started or partial)
+
+- Recovery worker, trigger handlers with event dedupe keys, real
+  scheduler service, single-writer/lease enforcement beyond lease
+  expiry, crash points inside checkpoint serialization.
+- Phase 4 remainder items and Phases 8–10.
