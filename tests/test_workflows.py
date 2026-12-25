@@ -13,6 +13,7 @@ from pathlib import Path
 from operator_agent.workflows import (
     CheckpointIntegrityError,
     InvalidWorkflowError,
+    LeaseExpiredError,
     NotOwnerError,
     UnknownStepError,
     UnknownWorkflowError,
@@ -275,6 +276,176 @@ class LeaseTests(WorkflowTestCase):
         self.store.release_lease(lease["lease_id"])
         lease2 = self.store.claim_lease("wf-1", worker_id="w2", lease_seconds=60)
         self.assertIsNotNone(lease2)
+
+
+class LeaseRecoveryTests(WorkflowTestCase):
+    def test_live_workflow_lease_blocks_competing_claim_until_expiry(self):
+        self.create()
+        self.manager.advance("wf-1")
+        lease1 = self.store.claim_lease("wf-1", worker_id="w1", lease_seconds=60)
+        self.assertIsNotNone(lease1)
+        self.assertEqual(lease1["step_id"], "s2")
+        # Workflow-level claims refuse while any live lease exists.
+        self.assertIsNone(
+            self.store.claim_lease("wf-1", worker_id="w2", lease_seconds=60)
+        )
+        # Explicit same-step claim also refuses.
+        self.assertIsNone(
+            self.store.claim_lease(
+                "wf-1", worker_id="w2", lease_seconds=60, step_id="s2"
+            )
+        )
+        self.clock.advance(61)
+        lease2 = self.store.claim_lease("wf-1", worker_id="w2", lease_seconds=60)
+        self.assertIsNotNone(lease2)
+        self.assertNotEqual(lease2["lease_id"], lease1["lease_id"])
+        self.assertEqual(lease2["step_id"], "s2")
+        leases = {row["lease_id"]: row for row in self.store.list_leases()}
+        self.assertEqual(leases[lease1["lease_id"]]["state"], "expired")
+        self.assertEqual(leases[lease2["lease_id"]]["state"], "leased")
+        audit = self.store.list_audit(workflow_id="wf-1")
+        expired = [
+            row
+            for row in audit
+            if row["event"] == "lease_expired"
+            and row["record_id"] == lease1["lease_id"]
+        ]
+        self.assertEqual(len(expired), 1)
+        self.assertEqual(expired[0]["reason"], "lease_ttl_elapsed")
+        self.assertTrue(expired[0]["details"]["ownership_change"])
+        reclaimed = [
+            row
+            for row in audit
+            if row["event"] == "lease_claimed"
+            and row["record_id"] == lease2["lease_id"]
+        ]
+        self.assertEqual(len(reclaimed), 1)
+        self.assertTrue(reclaimed[0]["details"]["ownership_change"])
+        self.assertEqual(reclaimed[0]["details"]["worker_id"], "w2")
+
+    def test_heartbeat_after_expiry_marks_expired_and_rejects(self):
+        self.create()
+        lease = self.store.claim_lease("wf-1", worker_id="w1", lease_seconds=60)
+        self.clock.advance(61)
+        with self.assertRaises(LeaseExpiredError):
+            self.store.heartbeat(lease["lease_id"])
+        row = next(
+            item
+            for item in self.store.list_leases()
+            if item["lease_id"] == lease["lease_id"]
+        )
+        self.assertEqual(row["state"], "expired")
+        audit = self.store.list_audit(workflow_id="wf-1")
+        self.assertTrue(
+            any(
+                item["event"] == "lease_expired"
+                and item["record_id"] == lease["lease_id"]
+                and item["reason"] == "heartbeat_after_expiry"
+                for item in audit
+            )
+        )
+
+    def test_release_requires_lease_owner_and_is_audited(self):
+        self.create()
+        lease = self.store.claim_lease("wf-1", worker_id="w1", lease_seconds=60)
+        with self.assertRaises(NotOwnerError):
+            self.store.release_lease(lease["lease_id"], worker_id="w2")
+        row = next(
+            item
+            for item in self.store.list_leases()
+            if item["lease_id"] == lease["lease_id"]
+        )
+        self.assertEqual(row["state"], "leased")
+        self.store.release_lease(lease["lease_id"], worker_id="w1")
+        row = next(
+            item
+            for item in self.store.list_leases()
+            if item["lease_id"] == lease["lease_id"]
+        )
+        self.assertEqual(row["state"], "released")
+        events = [
+            item["event"]
+            for item in self.store.list_audit(workflow_id="wf-1")
+            if item["record_id"] == lease["lease_id"]
+        ]
+        self.assertIn("lease_released", events)
+        self.assertNotIn("lease_expired", events)
+
+    def test_create_lease_validates_workflow_step_and_unique_ids(self):
+        self.create()
+        first = self.store.create_lease("wf-1", "s1", worker_id="w1")
+        second = self.store.create_lease("wf-1", "s1", worker_id="w2")
+        self.assertNotEqual(first["lease_id"], second["lease_id"])
+        with self.assertRaises(UnknownWorkflowError):
+            self.store.create_lease("wf-missing", None, worker_id="w1")
+        with self.assertRaises(UnknownStepError):
+            self.store.create_lease("wf-1", "nope", worker_id="w1")
+        with self.assertRaises(InvalidWorkflowError):
+            self.store.claim_lease("wf-1", worker_id="w1", lease_seconds=0)
+
+    def test_reconcile_external_missing_ledger_fails_closed_and_audits(self):
+        self.create(
+            steps=[
+                {
+                    "id": "s1",
+                    "kind": "external",
+                    "action": "send_message",
+                    "target": "person-elena",
+                    "idempotency_key": "send_message:missing",
+                },
+                {"id": "s2", "kind": "internal"},
+            ]
+        )
+        class EmptyControlPlane:
+            def list_ledger(self):
+                return []
+
+        manager = WorkflowManager(self.store, control_plane_store=EmptyControlPlane())
+        manager.advance("wf-1")
+        self.assertEqual(self.store.get_workflow("wf-1")["state"], "waiting_external")
+        recovered = manager.recover_workflow("wf-1")
+        self.assertEqual(recovered["state"], "failed")
+        step = self.store.get_step("wf-1", "s1")
+        self.assertEqual(step["status"], "failed")
+        self.assertEqual(step["result"]["reason"], "external_not_found")
+        events = self.store.list_audit(workflow_id="wf-1")
+        blocked = [row for row in events if row["event"] == "recovery_blocked"]
+        self.assertEqual(len(blocked), 1)
+        self.assertEqual(blocked[0]["details"]["reason"], "external_not_found")
+        self.assertFalse(blocked[0]["details"]["resend"])
+
+    def test_recover_paused_or_waiting_approval_is_blocked_not_advanced(self):
+        self.create()  # s1 internal, s2 approval
+        self.manager.advance("wf-1")
+        self.manager.advance("wf-1")
+        self.assertEqual(self.store.get_workflow("wf-1")["state"], "waiting_approval")
+        recovered = self.manager.recover_workflow("wf-1")
+        self.assertEqual(recovered["state"], "waiting_approval")
+        self.assertEqual(
+            self.store.get_step("wf-1", "s2")["status"], "running"
+        )
+        waiting_events = [
+            row
+            for row in self.store.list_audit(workflow_id="wf-1")
+            if row["event"] == "recovery_blocked"
+        ]
+        self.assertTrue(waiting_events)
+        self.assertTrue(all(row["details"]["resend"] is False for row in waiting_events))
+
+        self.create(workflow_id="wf-2", steps=simple_steps())
+        self.manager.pause("wf-2", OWNER)
+        recovered = self.manager.recover_workflow("wf-2")
+        self.assertEqual(recovered["state"], "paused")
+        paused_events = [
+            row
+            for row in self.store.list_audit(workflow_id="wf-2")
+            if row["event"] == "recovery_blocked"
+        ]
+        self.assertTrue(paused_events)
+        self.assertTrue(all(row["details"]["resend"] is False for row in paused_events))
+        self.assertEqual(
+            self.store.get_step("wf-2", "s1")["status"], "pending"
+        )
 
 
 class AuditTests(WorkflowTestCase):

@@ -621,6 +621,19 @@ class ControlPlane:
                         correlation_id=correlation_id,
                     )
                     return result
+                # Opt-out is absolute and checked before an approval is
+                # consumed so a blocked race never burns the owner approval.
+                if tx.has_opted_out(person_id):
+                    return self._blocked_tx(
+                        tx,
+                        timestamp=now,
+                        action="send_message",
+                        target=person_id,
+                        key=key,
+                        reason="opted_out",
+                        correlation_id=correlation_id,
+                        details={"approval_id": approval_id},
+                    )
                 if required_approval:
                     failure, approval = self._approval_failure(
                         tx,
@@ -654,17 +667,6 @@ class ControlPlane:
                             correlation_id=correlation_id,
                             details={"approval_id": approval_id},
                         )
-                if tx.has_opted_out(person_id):
-                    return self._blocked_tx(
-                        tx,
-                        timestamp=now,
-                        action="send_message",
-                        target=person_id,
-                        key=key,
-                        reason="opted_out",
-                        correlation_id=correlation_id,
-                        details={"approval_id": approval_id},
-                    )
                 tx.insert_intent(
                     {
                         "idempotency_key": key,
@@ -1809,9 +1811,14 @@ class ControlPlane:
             )
         return result
 
-    def recover_in_flight(self) -> list[dict[str, Any]]:
+    def recover_in_flight(
+        self, *, skip_idempotency_keys: set[str] | None = None
+    ) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = []
+        skip = skip_idempotency_keys or set()
         for row in self._store.list_unfinished():
+            if row["idempotency_key"] in skip:
+                continue
             state = row["state"]
             if row["action"] == "send_message":
                 if state == "in_flight":

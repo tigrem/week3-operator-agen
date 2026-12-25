@@ -1,9 +1,10 @@
 # Implementation Plan — TRP2 Week 3 Final Operator Agent
 
-**Status:** Step 5 durable workflow checkpoints and resumable execution landed (see §7). Phases 2, 3, the Phase 5 Factory adapter foundation, the scoped memory/context foundation (Phase 7 partial) and Phase 4 partial are implemented against fake boundaries; the rest of Phase 4, claim/evidence source precedence, the rest of Phase 6, and Phases 7–10 remain open. The runtime is test-mode only: no model calls, live mail/Factory calls, Sim Hours contact or sales-week run.
+**Status:** Step 6 policy-enforced operator runtime and claims validation landed (see §8): injectable runtime runner, explicit policy evaluator over R-01..R-15, durable claims/evidence index with source precedence at dispatch, and recovery/lease enforcement. Phases 2, 3, the Phase 5 Factory adapter foundation, the scoped memory/context foundation (Phase 7 partial), Phase 4 partial (workflows/checkpoints/recovery/leases) and the Phase 6 runtime with deterministic fake providers are implemented against fake boundaries; trigger handlers/timers, a real model gateway, real services and Phases 8–10 remain open. The runtime is test-mode only: no model API calls, live mail/Factory calls, Sim Hours contact or sales-week run.
 **Baseline:** `a75a00a0633ca26ed37bf6488845de16b653fa97`
 **Contract:** `docs/CONTROL_PLANE_CONTRACT.md`
 **Step 3 runtime notes:** `docs/STEP3_RUNTIME_FOUNDATION.md`
+**Step 6 runtime notes:** `docs/RUNTIME_EXECUTION.md`, `docs/POLICY_AND_CLAIMS.md`
 **Registry guide/examples:** `registries/README.md`
 **Authoritative requirements:** `assignment/TRP2 Week 3.docx`
 
@@ -51,7 +52,7 @@
 - **Safety gate:** Tests A, B and D pass; no external network/live mail; blocked actions create no external-effect intent and never touch transport; crash after transport acceptance yields `uncertain` with zero resends; kill switch blocks all consequential paths and blocked work does not auto-fire on resume.
 - **Evidence:** green Test A/B/D results, ledger/audit traces, negative tests for policy denial/approval mismatch/expiry/kill switch/opt-out, plus normal-cadence positive test.
 
-### Phase 4 — Checkpointing, recovery worker, triggers, scheduler and heartbeat (partial in Step 5: durable workflow runs, checkpoints, leases/heartbeat; recovery worker, triggers and single-writer/lease enforcement remain open)
+### Phase 4 — Checkpointing, recovery worker, triggers, scheduler and heartbeat (durable workflows/checkpoints/leases in Step 5; recovery worker, control-plane reconciliation and workflow-level lease enforcement in Step 6; trigger handlers, timers and a background scheduler/daemon remain open)
 
 - **Depends on:** Phase 3.
 - **Work:** durable run checkpoints and step trace hook; startup/resume reconciliation; trigger handlers for inbound replies/new prospects/owner decisions/pilot status/follow-up times with event dedupe keys; timer cancellation/state-version checks; heartbeat that acts only when needed; single-writer/lease enforcement.
@@ -65,14 +66,14 @@
 - **Safety gate:** Test E passes; `accepted:true` never maps directly to `live`; `deploying/change_needs_review` and `failed` are not success; crash after acceptance uses `order_status` with zero extra `submit_order`; crash before acceptance retries same IDs; rejected submission is `failed`; order intent precedes call and approval is required.
 - **Evidence:** green Test E, Factory fake call traces, one-order/one-intent ledger rows across retries/restarts, status state matrix, contract-version mismatch test.
 
-### Phase 6 — Registries in runtime, shared executor, lead and specialist agents (partial in Step 3; context recipes and scoped assembly foundation in Step 4)
+### Phase 6 — Registries in runtime, shared executor, lead and specialist agents (partial in Step 3; context recipes and scoped assembly foundation in Step 4; injectable runtime runner with deterministic fake model/tool providers in Step 6; real model gateway/live calls remain open)
 
 - **Depends on:** Phases 2–3 (registry loader/ledger); can proceed in parallel with Phase 5 once the seam is stable.
 - **Work:** model providers/gateway abstraction, context assembler with per-agent recipes/budgets/exclusions, shared executor loop, base agent + overrides, lead agent and at least three specialists (research, outreach, conversation, pilot delivery) as registry entries, tool allowlists/policy tiers, budget enforcement, second product P-02 entry executed through the same executor with no product-specific code, P-01 harness entry and evidence links.
 - **Safety gate:** no agent has an ungated external-effect tool; registry-only P-02 run passes; context manifests respect budgets/exclusions and record source versions; agent record version hashes appear in traces; all model calls are test/mocked or explicitly budgeted local test calls.
 - **Evidence:** registry schemas + entries for owner/products/agents; executor/agent unit tests; context manifest dumps; P-01 and P-02 same-executor traces; architecture decision notes (one agent vs several, with measured cost/benefit where available).
 
-### Phase 7 — Context, memory, evidence/claims and source precedence (partial in Step 4: scoped memory + context recipes/assembly; claim/evidence index, source precedence at dispatch, owner edit propagation remain open)
+### Phase 7 — Context, memory, evidence/claims and source precedence (partial in Step 4: scoped memory + context recipes/assembly; Step 6 adds durable claims/evidence index, deterministic source precedence and validation at dispatch; owner edit propagation, commit-time live re-resolution and full redaction/trace hardening remain open)
 
 - **Depends on:** Phases 3 and 6.
 - **Work:** scoped memory stores (prospect/person, system work, business), source/time/supersedes/forget, append-only opt-out; commitment entries injected through compaction; claim/evidence index derived from product registry; current price/rule version resolution at dispatch; owner edit propagation; source-of-truth precedence checks; cost tracking per agent/day and secrets redaction; trace emission for context/model/tool/gate/result.
@@ -261,3 +262,76 @@ Critical path to a credible safety demonstration: **Phase 2 → Phase 3 → Phas
   scheduler service, single-writer/lease enforcement beyond lease
   expiry, crash points inside checkpoint serialization.
 - Phase 4 remainder items and Phases 8–10.
+
+## 8. Step 6 status — policy-enforced operator runtime and claims validation
+
+### 8.1 Completed in this step
+
+- **Runtime execution boundary:** `operator_agent/runtime/` provides an
+  injectable, registry-driven `RuntimeRunner` with planning separated from
+  execution, existing context recipes/assembly and source precedence,
+  existing workflow/checkpoint machinery, existing `ControlPlane` dispatch
+  for every consequential action, deterministic fake model/tool providers
+  (read-only tools only), structured traces, append-only audit rows, run
+  outcomes and per-agent/day cost budgets (INV-COST-1). Both
+  `delivery-harness` and `policy-fit-check` run through the same generic
+  path. The `policy-fit-check` diagnostic plan is an internal owner-run-only
+  artifact that bypasses the control plane because it has no external effect,
+  but is still cost-checked and claims-validated; this is documented in
+  `docs/RUNTIME_EXECUTION.md`.
+- **Policy evaluator:** `operator_agent/policy/` (`RegistryRulePolicy`)
+  evaluates explicit rules R-01..R-15 against actual registered owner rule
+  metadata and dispatch-time context, failing closed on missing/malformed/
+  conflicting/unknown inputs and provider errors. Compliant messages return
+  `wait_for_approval` unless an approved follow-up template permits
+  `act_and_tell`; orders always require owner approval (R-06). The control
+  plane still enforces kill switch, approval binding/expiry/single-use,
+  opt-out and idempotency, including races after policy evaluation; a
+  blocked opt-out race no longer consumes the owner approval.
+- **Claims/evidence index:** `operator_agent/claims/` (`ClaimStore`,
+  `claims.sqlite3`) stores versioned claims with mandatory evidence
+  references, deterministic source precedence (`registry > owner > memory >
+  conversation > untrusted`), supersession/invalidation/expiry, conflict
+  detection and traceable decision rows. Validation runs before outbound
+  messages and pilot/change orders and rejects unsupported, expired,
+  superseded, invalidated, conflicting and scope-mismatched claims. Registry
+  seeding is idempotent and invents no evidence; stale price/offer versions
+  are rejected by the claims/policy checks.
+- **Recovery and scheduler integration:** `RuntimeRunner.recover` reclaims
+  expired leases (audited), holds keys for non-running work so paused/
+  waiting/denied work is never auto-executed, reconciles unfinished
+  control-plane work without resending mail or duplicating orders, verifies
+  checkpoints and recovers workflows under workflow-level leases (competing
+  workers cannot own the same workflow/step; expired leases are safely
+  reclaimed with ownership-change audit events). No background daemon exists;
+  recovery is explicitly invoked.
+- **Tests:** `tests/test_policy.py` (27), `tests/test_claims.py` (12),
+  `tests/test_runtime.py` (42) and `tests/test_workflows.py` extended to 31;
+  all prior suites unchanged and green. Assertions inspect persisted SQLite
+  state, ledger/order/workflow state, traces, audit, costs and fake external
+  call records, including fail-closed recovery for pending/failed/cancelled/
+  kill-switch/opt-out work and trace/audit redaction of message content.
+- **Docs:** `docs/RUNTIME_EXECUTION.md`, `docs/POLICY_AND_CLAIMS.md`.
+
+### 8.2 Remaining work (not started or partial)
+
+- Trigger handlers (inbound replies, new prospects, owner decisions, pilot
+  status, follow-up timers), timer cancellation/state-version checks, event
+  dedupe work items, a real scheduler service/daemon and multi-process load
+  testing.
+- Real model provider/gateway and tool execution (current providers are
+  deterministic fakes); live mail/Factory/Sim Hours integration remains
+  untested and was not attempted; token counting uses deterministic
+  char/byte budgets rather than a tokenizer.
+- Owner edit propagation boundaries, richer claim semantic checking over
+  arbitrary free text, admin/CLI surfaces and Phases 8–10 (simulated market,
+  evals, sales-week run, Final artifacts) remain open and require explicit
+  owner authorisation where applicable.
+
+### 8.3 Test-mode and external-service disclosure
+
+Implemented and exercised only against local fakes and synthetic data:
+`FakeMailTransport`, `FakeFactoryChannel`, `FakeModelProvider`,
+`FakeToolProvider`, `FixedClock` and crash injection. No network call, model
+API call, real email, live Factory/Sim Hours channel, credentials, sales-week
+simulation or submission was performed.

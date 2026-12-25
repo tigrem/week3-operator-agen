@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import uuid
 from datetime import datetime, timedelta, timezone
 from contextlib import contextmanager
 from pathlib import Path
@@ -14,7 +15,9 @@ from .errors import (
     CheckpointIntegrityError,
     WorkflowVersionMismatchError,
     InvalidWorkflowError,
+    LeaseExpiredError,
     LeaseNotFoundError,
+    NotOwnerError,
     UnknownStepError,
     UnknownWorkflowError,
 )
@@ -78,18 +81,22 @@ class WorkflowStore:
         try:
             self._ensure_schema(conn)
             yield conn
-        finally:
+            conn.commit()
+        except Exception:
             try:
-                conn.commit()
+                conn.rollback()
             except Exception:
                 pass
+            raise
+        finally:
             conn.close()
 
     def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(str(self._db_path))
+        connection = sqlite3.connect(str(self._db_path), timeout=10.0)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA journal_mode=WAL")
         connection.execute("PRAGMA synchronous=FULL")
+        connection.execute("PRAGMA busy_timeout=10000")
         return connection
 
     def _now(self) -> datetime:
@@ -184,7 +191,7 @@ class WorkflowStore:
         if not isinstance(steps, (list, tuple)) or not steps:
             raise InvalidWorkflowError("workflow requires at least one step")
         step_ids: set[str] = set()
-        ordered: list[tuple[int, str, str]] = []
+        ordered: list[tuple[int, str, str, dict[str, Any]]] = []
         for index, step in enumerate(steps):
             if not isinstance(step, Mapping):
                 raise InvalidWorkflowError("step must be a mapping")
@@ -195,7 +202,8 @@ class WorkflowStore:
             if step_id in step_ids:
                 raise InvalidWorkflowError(f"duplicate step id {step_id!r}")
             step_ids.add(step_id)
-            ordered.append((index, step_id, kind))
+            spec = {k: v for k, v in step.items() if k not in ("id", "kind")}
+            ordered.append((index, step_id, kind, spec))
         now = self._iso()
         with self._connection() as conn:
             self._ensure_schema(conn)
@@ -210,8 +218,7 @@ class WorkflowStore:
                 "VALUES (?, ?, ?, ?, ?, ?, 'pending', NULL, NULL, NULL, ?, ?)",
                 (workflow_id, type, version, product_id, owner_id, correlation_id, now, now),
             )
-            for index, step_id, kind in ordered:
-                spec = {k: v for k, v in step.items() if k not in ("id", "kind")}
+            for index, step_id, kind, spec in ordered:
                 conn.execute(
                     "INSERT INTO workflow_steps "
                     "(workflow_id, step_id, ordinal, kind, spec_json, status) "
@@ -490,6 +497,19 @@ class WorkflowStore:
 
     # ------------------------------------------------------------------ leases
 
+    @staticmethod
+    def _require_lease_seconds(value: Any) -> int:
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise InvalidWorkflowError("lease_seconds must be a positive integer")
+        return value
+
+    def _ensure_workflow_row(self, conn: sqlite3.Connection, workflow_id: str) -> None:
+        row = conn.execute(
+            "SELECT 1 FROM workflow_runs WHERE workflow_id = ?", (workflow_id,)
+        ).fetchone()
+        if row is None:
+            raise UnknownWorkflowError(f"unknown workflow {workflow_id!r}")
+
     def create_lease(
         self,
         workflow_id: str,
@@ -498,11 +518,21 @@ class WorkflowStore:
         worker_id: str,
         lease_seconds: int = 30,
     ) -> dict[str, Any]:
-        lease_id = f"lease-{self._iso_ns()}-{workflow_id}"
+        _require_nonempty_str(worker_id, "worker_id")
+        lease_seconds = self._require_lease_seconds(lease_seconds)
+        lease_id = f"lease-{self._now_ns()}-{workflow_id}-{uuid.uuid4().hex[:6]}"
         now = self._now()
         lease_until = now + timedelta(seconds=lease_seconds)
         with self._connection() as conn:
             self._ensure_schema(conn)
+            self._ensure_workflow_row(conn, workflow_id)
+            if step_id is not None:
+                step = conn.execute(
+                    "SELECT step_id FROM workflow_steps WHERE workflow_id = ? AND step_id = ?",
+                    (workflow_id, step_id),
+                ).fetchone()
+                if step is None:
+                    raise UnknownStepError(f"unknown step {step_id!r} in {workflow_id!r}")
             conn.execute(
                 "INSERT INTO workflow_leases "
                 "(lease_id, workflow_id, step_id, worker_id, lease_token, lease_until, state) "
@@ -516,6 +546,17 @@ class WorkflowStore:
                     now_iso(lease_until),
                 ),
             )
+            self._audit(
+                conn,
+                workflow_id=workflow_id,
+                event="lease_created",
+                record_id=lease_id,
+                details={
+                    "worker_id": worker_id,
+                    "step_id": step_id,
+                    "lease_until": now_iso(lease_until),
+                },
+            )
         return {
             "lease_id": lease_id,
             "workflow_id": workflow_id,
@@ -525,7 +566,8 @@ class WorkflowStore:
             "lease_until": now_iso(lease_until),
         }
 
-    def heartbeat(self, lease_id: str) -> dict[str, Any]:
+    def heartbeat(self, lease_id: str, *, lease_seconds: int = 30) -> dict[str, Any]:
+        lease_seconds = self._require_lease_seconds(lease_seconds)
         with self._connection() as conn:
             self._ensure_schema(conn)
             row = conn.execute(
@@ -534,41 +576,171 @@ class WorkflowStore:
             if row is None or row["state"] != "leased":
                 raise LeaseNotFoundError(f"lease {lease_id!r} is not leased")
             now = self._now()
-            until = now + timedelta(seconds=30)
+            if now_iso(now) >= row["lease_until"]:
+                conn.execute(
+                    "UPDATE workflow_leases SET state = 'expired' WHERE lease_id = ?",
+                    (lease_id,),
+                )
+                self._audit(
+                    conn,
+                    workflow_id=row["workflow_id"],
+                    event="lease_expired",
+                    record_id=lease_id,
+                    reason="heartbeat_after_expiry",
+                    details={"worker_id": row["worker_id"], "step_id": row["step_id"]},
+                )
+                conn.commit()
+                raise LeaseExpiredError(f"lease {lease_id!r} has expired")
+            until = now + timedelta(seconds=lease_seconds)
             conn.execute(
                 "UPDATE workflow_leases SET lease_until = ? WHERE lease_id = ?",
                 (now_iso(until), lease_id),
             )
+            self._audit(
+                conn,
+                workflow_id=row["workflow_id"],
+                event="lease_heartbeat",
+                record_id=lease_id,
+                details={"worker_id": row["worker_id"], "lease_until": now_iso(until)},
+            )
         return {"lease_id": lease_id, "lease_until": now_iso(until)}
 
-    def release_lease(self, lease_id: str) -> None:
+    def release_lease(self, lease_id: str, *, worker_id: str | None = None) -> None:
         with self._connection() as conn:
             self._ensure_schema(conn)
+            row = conn.execute(
+                "SELECT * FROM workflow_leases WHERE lease_id = ?", (lease_id,)
+            ).fetchone()
+            if row is None:
+                raise LeaseNotFoundError(f"lease {lease_id!r} not found")
+            if worker_id is not None and row["worker_id"] != worker_id:
+                raise NotOwnerError(
+                    f"worker {worker_id!r} does not own lease {lease_id!r}"
+                )
+            if row["state"] != "leased":
+                return
             conn.execute(
                 "UPDATE workflow_leases SET state = 'released' WHERE lease_id = ?",
                 (lease_id,),
             )
+            self._audit(
+                conn,
+                workflow_id=row["workflow_id"],
+                event="lease_released",
+                record_id=lease_id,
+                details={"worker_id": row["worker_id"], "step_id": row["step_id"]},
+            )
 
-    def claim_lease(self, workflow_id: str, *, worker_id: str, lease_seconds: int = 30) -> dict[str, Any] | None:
+    def _reclaim_expired_in_conn(
+        self, conn: sqlite3.Connection, now: datetime, *, workflow_id: str | None = None
+    ) -> list[str]:
+        cutoff = now_iso(now)
+        if workflow_id is None:
+            rows = conn.execute(
+                "SELECT * FROM workflow_leases WHERE state = 'leased' AND lease_until <= ?",
+                (cutoff,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM workflow_leases WHERE state = 'leased' "
+                "AND lease_until <= ? AND workflow_id = ?",
+                (cutoff, workflow_id),
+            ).fetchall()
+        expired: list[str] = []
+        for row in rows:
+            lease_id = row["lease_id"]
+            conn.execute(
+                "UPDATE workflow_leases SET state = 'expired' WHERE lease_id = ?",
+                (lease_id,),
+            )
+            self._audit(
+                conn,
+                workflow_id=row["workflow_id"],
+                event="lease_expired",
+                record_id=lease_id,
+                reason="lease_ttl_elapsed",
+                details={
+                    "cutoff": cutoff,
+                    "previous_worker_id": row["worker_id"],
+                    "step_id": row["step_id"],
+                    "lease_until": row["lease_until"],
+                    "ownership_change": True,
+                },
+            )
+            expired.append(lease_id)
+        return expired
+
+    def claim_lease(
+        self,
+        workflow_id: str,
+        *,
+        worker_id: str,
+        lease_seconds: int = 30,
+        step_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        _require_nonempty_str(worker_id, "worker_id")
+        lease_seconds = self._require_lease_seconds(lease_seconds)
         with self._connection() as conn:
             self._ensure_schema(conn)
+            conn.commit()
+            conn.execute("BEGIN IMMEDIATE")
             run = conn.execute(
                 "SELECT state FROM workflow_runs WHERE workflow_id = ?",
                 (workflow_id,),
             ).fetchone()
             if run is None or run["state"] in _TERMINAL_STATES:
                 return None
-            step = conn.execute(
-                "SELECT step_id FROM workflow_steps WHERE workflow_id = ? AND status = 'pending' "
-                "AND step_id NOT IN "
-                "(SELECT step_id FROM workflow_leases WHERE state = 'leased') "
-                "ORDER BY ordinal LIMIT 1",
-                (workflow_id,),
-            ).fetchone()
-            if step is None:
-                return None
             now = self._now()
-            lease_id = f"lease-{now.strftime('%Y%m%d%H%M%S%f')}-{workflow_id}-{worker_id}"
+            cutoff = now_iso(now)
+            # Expired leases are reclaimed inside the same serialized
+            # transaction so a dead worker can never block or share a step.
+            self._reclaim_expired_in_conn(conn, now, workflow_id=workflow_id)
+            if step_id is not None:
+                step = conn.execute(
+                    "SELECT step_id, status FROM workflow_steps "
+                    "WHERE workflow_id = ? AND step_id = ?",
+                    (workflow_id, step_id),
+                ).fetchone()
+                if step is None:
+                    raise UnknownStepError(f"unknown step {step_id!r} in {workflow_id!r}")
+                if step["status"] not in ("pending", "running"):
+                    return None
+                active = conn.execute(
+                    "SELECT 1 FROM workflow_leases WHERE workflow_id = ? AND step_id = ? "
+                    "AND state = 'leased' AND lease_until > ?",
+                    (workflow_id, step_id, cutoff),
+                ).fetchone()
+                if active is not None:
+                    return None
+            else:
+                # Workflow-level claim: refuse while any step of this workflow
+                # still has a live lease so two workers never drive the same
+                # workflow state machine concurrently.
+                active = conn.execute(
+                    "SELECT 1 FROM workflow_leases WHERE workflow_id = ? "
+                    "AND state = 'leased' AND lease_until > ? LIMIT 1",
+                    (workflow_id, cutoff),
+                ).fetchone()
+                if active is not None:
+                    return None
+                step = conn.execute(
+                    "SELECT step_id, status FROM workflow_steps WHERE workflow_id = ? "
+                    "AND status IN ('pending', 'running') "
+                    "ORDER BY ordinal LIMIT 1",
+                    (workflow_id,),
+                ).fetchone()
+                if step is None:
+                    return None
+            previous = conn.execute(
+                "SELECT COUNT(*) AS n FROM workflow_leases "
+                "WHERE workflow_id = ? AND step_id = ?",
+                (workflow_id, step["step_id"]),
+            ).fetchone()
+            had_previous = bool(previous and previous["n"])
+            lease_id = (
+                f"lease-{now.strftime('%Y%m%d%H%M%S%f')}-"
+                f"{workflow_id}-{worker_id}-{uuid.uuid4().hex[:6]}"
+            )
             lease_until = now + timedelta(seconds=lease_seconds)
             conn.execute(
                 "INSERT INTO workflow_leases "
@@ -582,6 +754,20 @@ class WorkflowStore:
                     f"token-{lease_id}",
                     now_iso(lease_until),
                 ),
+            )
+            self._audit(
+                conn,
+                workflow_id=workflow_id,
+                event="lease_claimed",
+                record_id=lease_id,
+                details={
+                    "worker_id": worker_id,
+                    "step_id": step["step_id"],
+                    "step_status": step["status"],
+                    "lease_until": now_iso(lease_until),
+                    "previous_lease_existed": had_previous,
+                    "ownership_change": had_previous,
+                },
             )
             return {
                 "lease_id": lease_id,
@@ -598,24 +784,65 @@ class WorkflowStore:
             rows = conn.execute("SELECT * FROM workflow_leases ORDER BY lease_id").fetchall()
             return [dict(row) for row in rows]
 
-    def reclaim_expired_leases(self, *, now: datetime | None = None) -> list[str]:
-        now = now if now is not None else self._now()
-        cutoff = now_iso(now)
+    def list_audit(self, *, workflow_id: str | None = None) -> list[dict[str, Any]]:
         with self._connection() as conn:
             self._ensure_schema(conn)
-            rows = conn.execute(
-                "SELECT lease_id FROM workflow_leases WHERE state = 'leased' AND lease_until <= ?",
-                (cutoff,),
-            ).fetchall()
-            expired = [row["lease_id"] for row in rows]
-            for lease_id in expired:
-                conn.execute(
-                    "UPDATE workflow_leases SET state = 'expired' WHERE lease_id = ?",
-                    (lease_id,),
-                )
-        return expired
+            if workflow_id is None:
+                rows = conn.execute(
+                    "SELECT * FROM workflow_audit ORDER BY id"
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM workflow_audit WHERE workflow_id = ? ORDER BY id",
+                    (workflow_id,),
+                ).fetchall()
+            return [
+                {
+                    "id": row["id"],
+                    "workflow_id": row["workflow_id"],
+                    "event": row["event"],
+                    "record_id": row["record_id"],
+                    "reason": row["reason"],
+                    "details": json.loads(row["details_json"]),
+                    "correlation_id": row["correlation_id"],
+                }
+                for row in rows
+            ]
+
+    def reclaim_expired_leases(self, *, now: datetime | None = None) -> list[str]:
+        now = now if now is not None else self._now()
+        if not isinstance(now, datetime) or now.tzinfo is None:
+            raise InvalidWorkflowError("now must be a timezone-aware datetime")
+        with self._connection() as conn:
+            self._ensure_schema(conn)
+            conn.commit()
+            conn.execute("BEGIN IMMEDIATE")
+            return self._reclaim_expired_in_conn(conn, now)
 
     # ------------------------------------------------------------- helpers
+
+    def record_audit(
+        self,
+        *,
+        workflow_id: str | None,
+        event: str,
+        record_id: str | None = None,
+        reason: str | None = None,
+        details: Mapping[str, Any] | None = None,
+        correlation_id: str | None = None,
+    ) -> None:
+        """Append a public audit event (used for recovery bookkeeping)."""
+        with self._connection() as conn:
+            self._ensure_schema(conn)
+            self._audit(
+                conn,
+                workflow_id=workflow_id,
+                event=event,
+                record_id=record_id,
+                reason=reason,
+                details=details,
+                correlation_id=correlation_id,
+            )
 
     def _audit(
         self,
