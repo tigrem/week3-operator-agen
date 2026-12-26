@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Owner Registry Entry",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "version",
+    "status",
+    "name",
+    "contact",
+    "runtime_mode",
+    "goal",
+    "approval_authority",
+    "limits",
+    "stand_in",
+    "rules",
+    "voice",
+    "lineage"
+  ],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,48}$"},
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "status": {"type": "string", "enum": ["active", "inactive"]},
+    "name": {"type": "string", "minLength": 2, "maxLength": 120},
+    "contact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["email", "role"],
+      "properties": {
+        "email": {"type": "string", "pattern": "^[^@\\s]+@[^@\\s]+\\.(example|test)$"},
+        "role": {"type": "string", "minLength": 2, "maxLength": 80}
+      }
+    },
+    "runtime_mode": {"type": "string", "enum": ["test"]},
+    "goal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["statement", "measure", "target", "deadline_days"],
+      "properties": {
+        "statement": {"type": "string", "minLength": 10, "maxLength": 500},
+        "measure": {"type": "string", "minLength": 2, "maxLength": 120},
+        "target": {"type": "number", "minimum": 0.01, "maximum": 100000},
+        "deadline_days": {"type": "integer", "minimum": 1, "maximum": 365}
+      }
+    },
+    "approval_authority": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["approves", "max_auto_spend_usd", "max_agent_daily_cost_usd"],
+      "properties": {
+        "approves": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "prices",
+              "discounts",
+              "message_templates",
+              "claims",
+              "pilot_orders",
+              "change_orders",
+              "kill_switch",
+              "product_status"
+            ]
+          }
+        },
+        "max_auto_spend_usd": {"type": "number", "minimum": 0, "maximum": 10000},
+        "max_agent_daily_cost_usd": {"type": "number", "minimum": 0.01, "maximum": 100}
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_active_engagements",
+        "max_messages_per_prospect_per_week",
+        "max_contacts_per_day"
+      ],
+      "properties": {
+        "max_active_engagements": {"type": "integer", "minimum": 1, "maximum": 10},
+        "max_messages_per_prospect_per_week": {"type": "integer", "minimum": 1, "maximum": 10},
+        "max_contacts_per_day": {"type": "integer", "minimum": 1, "maximum": 100}
+      }
+    },
+    "stand_in": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allowed", "person_ids"],
+      "properties": {
+        "allowed": {"type": "boolean"},
+        "person_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,48}$"}
+        }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "statement",
+          "scope",
+          "scope_ref",
+          "version",
+          "effective_date",
+          "owner_id"
+        ],
+        "properties": {
+          "id": {"type": "string", "pattern": "^R-[0-9]{2}$"},
+          "statement": {"type": "string", "minLength": 10, "maxLength": 600},
+          "scope": {"type": "string", "enum": ["business", "product", "agent"]},
+          "scope_ref": {"type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{1,48}$"},
+          "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+          "effective_date": {"type": "string", "format": "date"},
+          "owner_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,48}$"}
+        }
+      }
+    },
+    "voice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tone", "guidance", "forbidden_phrases"],
+      "properties": {
+        "tone": {"type": "string", "minLength": 3, "maxLength": 120},
+        "guidance": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string", "minLength": 3, "maxLength": 240}
+        },
+        "forbidden_phrases": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1, "maxLength": 120}
+        }
+      }
+    },
+    "lineage": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["changed_by", "changed_at", "reason"],
+        "properties": {
+          "changed_by": {"type": "string", "minLength": 2, "maxLength": 80},
+          "changed_at": {"type": "string", "format": "date-time"},
+          "reason": {"type": "string", "minLength": 3, "maxLength": 500}
+        }
+      }
+    }
+  }
+}

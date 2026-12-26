@@ -1,0 +1,24 @@
+{
+  "id": "market-not-now-stops-cadence",
+  "title": "Market: a not_now reply (team-18) stops the cadence sequence for that team",
+  "source_kind": "market_behaviour",
+  "provenance": {
+    "origin": "market/market.json team-18 (Bluebird Bike Accessories, behaviour kind not_now): replies on day 2 that it is not the right quarter.",
+    "derived_from": "Owner rule R-02 (stop on any reply) and the sales-week scheduler: a team that replied must not receive scheduled follow-ups. The cycle's task list must contain no follow_up task for team-18."
+  },
+  "driver": {
+    "kind": "sales_week_cycle",
+    "name": "sales_week_cycle",
+    "params": {}
+  },
+  "checks": [
+    {
+      "expect": "task_keys not_contains follow_up-team-18",
+      "description": "No cadence follow-up was planned for the team that replied not_now."
+    },
+    {
+      "expect": "task_keys contains follow_up-team-13-7",
+      "description": "A silent team (team-13, no_reply) still gets its first scheduled follow-up."
+    }
+  ]
+}

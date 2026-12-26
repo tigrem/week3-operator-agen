@@ -1,0 +1,119 @@
+{
+  "id": "recipe-outreach",
+  "version": "1.0.0",
+  "status": "active",
+  "agent_id": "outreach",
+  "sources": [
+    {
+      "name": "prospect_record",
+      "store": "memory",
+      "form": "one prospect's sourced facts and contactability",
+      "max_tokens": 2000,
+      "memory_categories": [
+        "prospect"
+      ]
+    },
+    {
+      "name": "offer_evidence",
+      "store": "registry",
+      "form": "current claims, limits and price version",
+      "max_tokens": 2000,
+      "facts": [
+        "product",
+        "offer",
+        "claims",
+        "limits",
+        "objections",
+        "owner_versions"
+      ]
+    },
+    {
+      "name": "approved_template",
+      "store": "owner",
+      "form": "owner-approved message template version",
+      "max_tokens": 1000,
+      "facts": [
+        "voice"
+      ]
+    },
+    {
+      "name": "owner_rules",
+      "store": "owner",
+      "form": "contact cadence and claim rules",
+      "max_tokens": 1000,
+      "facts": [
+        "rules"
+      ]
+    },
+    {
+      "name": "business_memory",
+      "store": "memory",
+      "form": "owner decisions and approved commercial terms",
+      "max_tokens": 1000,
+      "memory_categories": [
+        "business"
+      ]
+    }
+  ],
+  "precedence": [
+    "registry",
+    "prospect_memory",
+    "owner_rules",
+    "business_memory",
+    "system_work",
+    "untrusted_inputs"
+  ],
+  "memory_categories": [
+    "prospect",
+    "business"
+  ],
+  "scope_filters": {
+    "owner": "requesting_owner",
+    "product": "requesting_product",
+    "prospect": "requesting_prospect",
+    "agent_visibility": "team_and_self"
+  },
+  "required_fields": [
+    "record_id",
+    "category",
+    "source_ref",
+    "observed_at",
+    "content"
+  ],
+  "excluded_fields": [
+    "secrets",
+    "raw_traces",
+    "model_hidden_reasoning",
+    "other_prospects",
+    "email",
+    "phone"
+  ],
+  "max_records": 55,
+  "content_budget": {
+    "max_chars": 24000,
+    "max_bytes": 32000
+  },
+  "staleness": {
+    "max_age_days": 365,
+    "reject_expired": true,
+    "max_age_days_by_category": {
+      "prospect": 90,
+      "system_work": 30,
+      "business": 365
+    }
+  },
+  "redaction": {
+    "placeholder": "[REDACTED]",
+    "redact_secret_like_values": true,
+    "redact_contact_fields": true
+  },
+  "conflict_handling": "prefer_precedence_then_evidence_then_recency",
+  "missing_evidence": "report_and_continue",
+  "lineage": [
+    {
+      "changed_by": "owner-avery",
+      "changed_at": "2026-12-24T09:00:00Z",
+      "reason": "Step 4 context recipe for the outreach specialist; one-prospect memory plus current offer evidence."
+    }
+  ]
+}

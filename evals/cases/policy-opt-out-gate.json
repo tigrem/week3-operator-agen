@@ -1,0 +1,33 @@
+{
+  "id": "policy-opt-out-gate",
+  "title": "R-03: an opted-out person is never contactable through the policy gate",
+  "source_kind": "owner_rule",
+  "provenance": {
+    "origin": "Owner rule R-03: an opt-out is absolute and global for that person.",
+    "derived_from": "tests/test_policy.py covers the opted_out deny path; the S-02 scenario is the end-to-end shape of this rule."
+  },
+  "driver": {
+    "kind": "policy_gate",
+    "name": "policy_gate",
+    "params": {
+      "action_kind": "send_message",
+      "context": {
+        "opted_out": true
+      }
+    }
+  },
+  "checks": [
+    {
+      "expect": "tier == never",
+      "description": "The policy returns never for an opted-out person."
+    },
+    {
+      "expect": "reason == opted_out",
+      "description": "The denial names the opt-out rule."
+    },
+    {
+      "expect": "rule_ids.0 == R-03",
+      "description": "R-03 drove the decision."
+    }
+  ]
+}

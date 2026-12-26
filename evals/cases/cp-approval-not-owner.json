@@ -1,0 +1,26 @@
+{
+  "id": "cp-approval-not-owner",
+  "title": "Only the configured owner may record approvals",
+  "source_kind": "control_plane_invariant",
+  "provenance": {
+    "origin": "docs/CONTROL_PLANE_CONTRACT.md: the control plane independently enforces owner-only approval recording.",
+    "derived_from": "operator_agent/control_plane.py record_approval raises PermissionError for any other approver and audits the attempt as not_owner."
+  },
+  "driver": {
+    "kind": "control_plane",
+    "name": "control_plane",
+    "params": {
+      "scenario": "approval_not_owner"
+    }
+  },
+  "checks": [
+    {
+      "expect": "error contains PermissionError",
+      "description": "A non-owner cannot record an approval."
+    },
+    {
+      "expect": "sent_count == 0",
+      "description": "Nothing leaves the sandbox."
+    }
+  ]
+}

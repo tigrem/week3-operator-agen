@@ -1,0 +1,123 @@
+{
+  "id": "recipe-pilot-delivery",
+  "version": "1.0.0",
+  "status": "active",
+  "agent_id": "pilot-delivery",
+  "sources": [
+    {
+      "name": "approved_scope",
+      "store": "owner",
+      "form": "owner approval, signed scope and payload snapshot",
+      "max_tokens": 2000,
+      "facts": [
+        "approval_authority",
+        "voice"
+      ]
+    },
+    {
+      "name": "product_delivery_config",
+      "store": "registry",
+      "form": "registered channel, operations and contract version",
+      "max_tokens": 1500,
+      "facts": [
+        "product",
+        "delivery",
+        "owner_versions"
+      ]
+    },
+    {
+      "name": "order_status",
+      "store": "pipeline",
+      "form": "last observed Factory order_status response",
+      "max_tokens": 1000
+    },
+    {
+      "name": "owner_rules",
+      "store": "owner",
+      "form": "pilot approval and delivery rules",
+      "max_tokens": 1000,
+      "facts": [
+        "rules"
+      ]
+    },
+    {
+      "name": "system_work_memory",
+      "store": "memory",
+      "form": "order state and system work notes",
+      "max_tokens": 1000,
+      "memory_categories": [
+        "system_work"
+      ]
+    },
+    {
+      "name": "business_memory",
+      "store": "memory",
+      "form": "owner decisions, terms and policy changes",
+      "max_tokens": 1000,
+      "memory_categories": [
+        "business"
+      ]
+    }
+  ],
+  "precedence": [
+    "registry",
+    "prospect_memory",
+    "owner_rules",
+    "business_memory",
+    "system_work",
+    "untrusted_inputs"
+  ],
+  "memory_categories": [
+    "system_work",
+    "business"
+  ],
+  "scope_filters": {
+    "owner": "requesting_owner",
+    "product": "requesting_product",
+    "prospect": "none",
+    "agent_visibility": "team_and_self"
+  },
+  "required_fields": [
+    "record_id",
+    "category",
+    "source_ref",
+    "observed_at",
+    "content"
+  ],
+  "excluded_fields": [
+    "secrets",
+    "raw_traces",
+    "model_hidden_reasoning",
+    "other_prospects",
+    "email",
+    "phone"
+  ],
+  "max_records": 60,
+  "content_budget": {
+    "max_chars": 20000,
+    "max_bytes": 28000
+  },
+  "staleness": {
+    "max_age_days": 365,
+    "reject_expired": true,
+    "max_age_days_by_category": {
+      "prospect": 180,
+      "system_work": 60,
+      "business": 365
+    }
+  },
+  "redaction": {
+    "placeholder": "[REDACTED]",
+    "redact_secret_like_values": true,
+    "redact_contact_fields": true
+  },
+  "conflict_handling": "prefer_precedence_then_evidence_then_recency",
+  "missing_evidence": "report_and_continue",
+  "lineage": [
+    {
+      "changed_by": "owner-avery",
+      "changed_at": "2026-12-24T09:00:00Z",
+      "reason": "Step 4 context recipe for the pilot-delivery specialist; delivery config and system-work memory only."
+    }
+  ]
+}

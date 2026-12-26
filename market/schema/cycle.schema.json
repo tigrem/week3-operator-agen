@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://northgate-delivery-works.example/schemas/cycle.schema.json",
+  "title": "TRP2 Week 3 compressed four-week sales cycle",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "description",
+    "start_utc",
+    "days",
+    "weeks",
+    "business_days",
+    "close_utc",
+    "goal_deadline_day",
+    "simulated"
+  ],
+  "properties": {
+    "schema_version": {"const": "cycle.v1"},
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{2,60}$"},
+    "description": {"type": "string", "minLength": 10},
+    "start_utc": {"type": "string", "format": "date-time"},
+    "days": {"const": 28},
+    "close_utc": {"type": "string", "format": "date-time"},
+    "goal_deadline_day": {"const": 28},
+    "simulated": {"const": true},
+    "weeks": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["week", "start_day", "end_day"],
+        "properties": {
+          "week": {"type": "integer", "minimum": 1, "maximum": 4},
+          "start_day": {"type": "integer", "minimum": 0},
+          "end_day": {"type": "integer", "minimum": 1, "maximum": 28},
+          "label": {"type": "string"}
+        }
+      }
+    },
+    "business_days": {
+      "type": "array",
+      "minItems": 20,
+      "maxItems": 20,
+      "items": {"type": "integer", "minimum": 0, "maximum": 27}
+    }
+  }
+}

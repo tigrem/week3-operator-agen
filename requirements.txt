@@ -1,0 +1,9 @@
+# TRP2 Week 3 Final - pinned direct third-party dependencies.
+# Runtime (operator_agent/): LangGraph orchestration with durable SQLite checkpoints.
+#   - operator_agent uses the Python standard library plus langgraph and
+#     langgraph-checkpoint-sqlite (see operator_agent/orchestration/).
+# Authoring tooling (authoring/): PyYAML for the interim world package scripts.
+# Verified on Python 3.14.0.
+langgraph==1.3.6
+langgraph-checkpoint-sqlite==3.2.0
+pyyaml==6.0.4

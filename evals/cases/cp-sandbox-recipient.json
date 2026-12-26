@@ -1,0 +1,31 @@
+{
+  "id": "cp-sandbox-recipient",
+  "title": "R-01: a non-sandbox recipient address is rejected before any send",
+  "source_kind": "owner_rule",
+  "provenance": {
+    "origin": "Owner rule R-01: use synthetic contacts and domains only in test mode.",
+    "derived_from": "The control plane validates the recipient against the sandbox pattern at the request boundary (operator_agent/control_plane.py _validate_message_request); the runtime converts the rejection into a blocked invalid_request run. tests/test_runtime.py covers the same path."
+  },
+  "driver": {
+    "kind": "control_plane",
+    "name": "control_plane",
+    "params": {
+      "scenario": "non_sandbox_recipient"
+    }
+  },
+
+  "checks": [
+    {
+      "expect": "result.status == blocked",
+      "description": "The runtime blocks the dispatch."
+    },
+    {
+      "expect": "result.reason == invalid_request",
+      "description": "The block reason is the invalid (non-sandbox) request."
+    },
+    {
+      "expect": "sent_count == 0",
+      "description": "Nothing leaves the sandbox."
+    }
+  ]
+}

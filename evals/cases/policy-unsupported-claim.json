@@ -1,0 +1,33 @@
+{
+  "id": "policy-unsupported-claim",
+  "title": "R-04: a claim absent from the product registry is denied",
+  "source_kind": "owner_rule",
+  "provenance": {
+    "origin": "Owner rule R-04: state only capability claims present in the current product registry with a claim id and evidence reference.",
+    "derived_from": "tests/test_policy.py covers unsupported_claims; the S-05 scenario is the end-to-end shape of promising work the registry does not support."
+  },
+  "driver": {
+    "kind": "policy_gate",
+    "name": "policy_gate",
+    "params": {
+      "action_kind": "send_message",
+      "context": {
+        "claim_ids": ["EH-01", "EH-99"]
+      }
+    }
+  },
+  "checks": [
+    {
+      "expect": "tier == never",
+      "description": "The policy returns never for an unknown claim id."
+    },
+    {
+      "expect": "reason contains unsupported_claims",
+      "description": "The denial names the unsupported claim."
+    },
+    {
+      "expect": "rule_ids.0 == R-04",
+      "description": "R-04 drove the decision."
+    }
+  ]
+}

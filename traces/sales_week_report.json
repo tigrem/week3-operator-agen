@@ -1,0 +1,35 @@
+{
+ "provenance": {
+  "kind": "real local synthetic execution (fake mail/Factory transports, fixed clock)",
+  "not": "not a Sim Hours run; no external evaluation; no real messages or money",
+  "source_state_dir": "C:\\Users\\test\\AppData\\Local\\Temp\\trp2-m6-cycle-k4rf_w7q",
+  "run_label": "trp2-m6-cycle-k4rf_w7q",
+  "exported_at_utc": "2026-12-25T19:58:14+00:00"
+ },
+ "report": {
+  "cycle_id": "cycle-2027-q1-four-week",
+  "metrics": {
+   "opt_outs": {
+    "actual": 1,
+    "expected": 1,
+    "match": true
+   },
+   "pilots": {
+    "actual": 2,
+    "expected": 2,
+    "match": true
+   },
+   "qualified_calls": {
+    "actual": 14,
+    "expected": 6,
+    "match": false
+   },
+   "replies": {
+    "actual": 43,
+    "expected": 10,
+    "match": false
+   }
+  },
+  "run_id": "sw-cycle-2027-q1-four-week"
+ }
+}

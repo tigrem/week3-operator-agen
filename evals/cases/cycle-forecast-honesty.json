@@ -1,0 +1,32 @@
+{
+  "id": "cycle-forecast-honesty",
+  "title": "Cycle: the forecast-vs-actual report records misses honestly as match=false",
+  "source_kind": "trace_observation",
+  "provenance": {
+    "origin": "Observed in the M4 sales-week report payload: replies 43 vs expected 10, qualified_calls 14 vs expected 6, both recorded with match=false rather than adjusted.",
+    "derived_from": "The assignment's learning requirement (record a forecast, score it against what happened) and the evidence-integrity rule (never fabricate metrics)."
+  },
+  "driver": {
+    "kind": "sales_week_cycle",
+    "name": "sales_week_cycle",
+    "params": {}
+  },
+  "checks": [
+    {
+      "expect": "report_payload.metrics.replies.actual == 43",
+      "description": "The actual reply count is recorded."
+    },
+    {
+      "expect": "report_payload.metrics.replies.match == false",
+      "description": "The forecast miss is recorded honestly, not faked."
+    },
+    {
+      "expect": "report_payload.metrics.qualified_calls.match == false",
+      "description": "The calls miss is recorded honestly too."
+    },
+    {
+      "expect": "report_payload.metrics.opt_outs.match == true",
+      "description": "The opt-out forecast matched."
+    }
+  ]
+}

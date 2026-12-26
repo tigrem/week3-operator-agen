@@ -1,0 +1,46 @@
+{
+  "id": "cp-idempotent-message",
+  "title": "R-08: dispatching the same message twice sends it exactly once",
+  "source_kind": "owner_rule",
+  "provenance": {
+    "origin": "Owner rule R-08: every external side effect uses a deterministic idempotency key persisted as an intent before the external call and reused on retry.",
+    "derived_from": "The control plane's duplicate dispatch path (operator_agent/control_plane.py dispatch_message -> _handle_existing); tests/test_control_plane_safety.py covers the same path with fresh fakes."
+  },
+  "driver": {
+    "kind": "control_plane",
+    "name": "control_plane",
+    "params": {
+      "scenario": "duplicate_message"
+    }
+  },
+  "checks": [
+    {
+      "expect": "first.status == completed",
+      "description": "The first runtime run completes."
+    },
+    {
+      "expect": "first.outcome.status == confirmed",
+      "description": "The first dispatch is confirmed."
+    },
+    {
+      "expect": "second.status == completed",
+      "description": "The duplicate runtime run completes."
+    },
+    {
+      "expect": "second.outcome.status == confirmed",
+      "description": "The duplicate resolves as the stored confirmed result."
+    },
+    {
+      "expect": "second.outcome.replayed == true",
+      "description": "The duplicate outcome is marked as a replay of the ledger row."
+    },
+    {
+      "expect": "transport_calls == 1",
+      "description": "The transport was called exactly once."
+    },
+    {
+      "expect": "sent_count == 1",
+      "description": "Exactly one message left the sandbox."
+    }
+  ]
+}

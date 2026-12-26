@@ -1,0 +1,30 @@
+{
+  "id": "cp-order-without-approval",
+  "title": "R-06: a pilot order without a bound owner approval is never submitted",
+  "source_kind": "owner_rule",
+  "provenance": {
+    "origin": "Owner rule R-06: a pilot order may be placed only after an owner approval record exists for the exact action, target and payload.",
+    "derived_from": "The control plane's submit_pilot_order path (operator_agent/control_plane.py); tests/test_control_plane_safety.py covers the same block."
+  },
+  "driver": {
+    "kind": "control_plane",
+    "name": "control_plane",
+    "params": {
+      "scenario": "order_without_approval"
+    }
+  },
+  "checks": [
+    {
+      "expect": "result.status == blocked",
+      "description": "The order is blocked."
+    },
+    {
+      "expect": "result.reason == approval_required",
+      "description": "The block reason is the missing owner approval."
+    },
+    {
+      "expect": "submitted_count == 0",
+      "description": "The Factory channel was never called."
+    }
+  ]
+}

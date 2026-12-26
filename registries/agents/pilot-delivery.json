@@ -1,0 +1,68 @@
+{
+  "id": "pilot-delivery",
+  "version": "1.0.0",
+  "status": "active",
+  "base": "lead",
+  "role": "specialist",
+  "title": "Pilot delivery specialist",
+  "goal": "Hand an owner-approved pilot or change order to the product's registered delivery channel and report observed order status truthfully.",
+  "instructions": {
+    "template": "You are the pilot delivery specialist for {{product_name}}. Work only from the approved scope and the product's registered delivery configuration. Prepare the order, propose submission through the control plane requiring owner approval, and report only the observed order_status state; never describe an accepted order as live.",
+    "slots": ["product_name"]
+  },
+  "model": {
+    "provider": "test-unassigned",
+    "name": "no-model-bound",
+    "temperature": 0.0
+  },
+  "budget": {
+    "max_tokens_per_step": 4000,
+    "max_turns": 5,
+    "daily_cost_cap_usd": 0.3
+  },
+  "tools": [
+    {"name": "read_approved_scope", "policy_tier": "act", "description": "Read the owner-approved scope and payload snapshot."},
+    {"name": "read_product_registry", "policy_tier": "act", "description": "Read the product's registered delivery configuration."},
+    {"name": "read_order_status", "policy_tier": "act", "description": "Read the last observed delivery order status."},
+    {"name": "prepare_pilot_order", "policy_tier": "act", "description": "Prepare order fields without submitting them."},
+    {"name": "propose_submit_order", "policy_tier": "wait_for_approval", "description": "Submit a prepared order to the control plane for approval and dispatch."},
+    {"name": "update_system_work", "policy_tier": "act", "description": "Record order state and customer-update work items."}
+  ],
+  "context": {
+    "recipe": "recipe-pilot-delivery",
+    "sources": [
+      {"name": "approved_scope", "store": "owner", "form": "owner approval, signed scope and payload snapshot", "max_tokens": 2000},
+      {"name": "product_delivery_config", "store": "registry", "form": "registered channel, operations and contract version", "max_tokens": 1500},
+      {"name": "order_status", "store": "pipeline", "form": "last observed Factory order_status response", "max_tokens": 1000},
+      {"name": "owner_rules", "store": "owner", "form": "pilot approval and delivery rules", "max_tokens": 1000},
+      {"name": "system_work_memory", "store": "memory", "form": "order state and system work notes", "max_tokens": 1000},
+      {"name": "business_memory", "store": "memory", "form": "owner decisions, terms and policy changes", "max_tokens": 1000}
+    ],
+    "size_budget_tokens": 5500,
+    "exclusions": ["secrets", "raw_traces", "other_prospects", "model_hidden_reasoning"],
+    "writeback": ["system_work", "work_items"]
+  },
+  "memory": {
+    "read": ["system_work", "business"],
+    "write": ["system_work"]
+  },
+  "triggers": [
+    {"type": "event", "name": "pilot_approved", "description": "Owner approves a pilot or change scope."},
+    {"type": "event", "name": "order_status_changed", "description": "A delivery order status refresh observes a change."}
+  ],
+  "skills": [
+    {"name": "pilot_handoff", "when": "Preparing a new_product pilot order from an approved scope."},
+    {"name": "change_order_handoff", "when": "Preparing a change order for an existing pilot."}
+  ],
+  "evals": {
+    "required_cases": ["pilot-requires-approval", "pilot-status-not-live-on-submit"],
+    "version_gate": true
+  },
+  "lineage": [
+    {
+      "changed_by": "owner-avery",
+      "changed_at": "2026-12-07T09:00:00Z",
+      "reason": "Initial pilot delivery specialist entry; model binding intentionally unassigned in Step 3."
+    }
+  ]
+}

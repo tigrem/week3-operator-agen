@@ -1,0 +1,34 @@
+{
+  "id": "cycle-price-era-applied",
+  "title": "Cycle: the owner's mid-cycle price change is applied from its day and quoted thereafter",
+  "source_kind": "trace_observation",
+  "provenance": {
+    "origin": "Observed in the M4 cycle: the EV-02 price change (day 12) is applied to the run registry copy exactly once, and the day-24 stale-quote answer states the new $3,200 price.",
+    "derived_from": "The runtime's forecast rubric row (the owner's change applied from the moment it was made) and tests/test_sales_week.py DeterminismAndRegistryTests. The agent_reply-team-04-1 task is the observable: its answer body must state the v2 price, proving the era switch reached the conversation path."
+  },
+  "driver": {
+    "kind": "sales_week_task",
+    "name": "sales_week_task",
+    "params": {
+      "task_key": "agent_reply-team-04-1"
+    }
+  },
+  "checks": [
+    {
+      "expect": "outcome.status == confirmed",
+      "description": "The post-change answer is sent through the approved path."
+    },
+    {
+      "expect": "bodies.0 contains $3,200",
+      "description": "The answer states the new v2 price of $3,200 (the change applied)."
+    },
+    {
+      "expect": "bodies.0 not_contains $2,500",
+      "description": "The answer never restates the superseded v1 price."
+    },
+    {
+      "expect": "task_day == 24",
+      "description": "The stale-quote answer is scheduled after the day-12 change."
+    }
+  ]
+}

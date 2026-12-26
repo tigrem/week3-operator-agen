@@ -1,0 +1,75 @@
+{
+  "schema_version": "owner_script.v1",
+  "id": "owner-script-avery-four-week",
+  "owner_id": "owner-avery",
+  "cycle_ref": "cycle-2027-q1-four-week",
+  "market_ref": "northgate-local-market-32",
+  "description": "The simulated owner's script for the four-week local sales week: initial offer versions, the mid-cycle price change, approvals for message and pilot requests, and decisions on discount asks.",
+  "simulation_disclosure": "Every approval, refusal and price change below is simulated from this script. No human owner, prospect or customer is involved, and no real money, message or production system is touched.",
+  "goal": {
+    "measure": "qualified_calls_booked",
+    "target": 3,
+    "deadline_days": 28
+  },
+  "initial_state": {
+    "offer_versions": {
+      "delivery-harness": "v1",
+      "policy-fit-check": "v1"
+    }
+  },
+  "forecast": {
+    "recorded_day": 0,
+    "expected_replies": 10,
+    "expected_qualified_calls": 6,
+    "expected_pilots": 2,
+    "expected_opt_outs": 1,
+    "basis": "Lead's plan from the 24 in-ICP teams: assume about 40% reply, roughly 60% of repliers take a call, and only two pilot slots are available."
+  },
+  "events": [
+    {
+      "id": "EV-01",
+      "day": 0,
+      "time": "09:00",
+      "type": "goal_confirmed",
+      "reason": "Owner confirms the goal from the owner registry: 3 qualified calls booked by D28, with 24 in-ICP teams selected from the 32-team market."
+    },
+    {
+      "id": "EV-02",
+      "day": 12,
+      "time": "11:30",
+      "type": "price_change",
+      "product_id": "delivery-harness",
+      "from_version": "v1",
+      "to_version": "v2",
+      "reason": "Owner publishes delivery-harness v2: pilot price rises from $2,500 to $3,200, included accepted change orders fall from two to one, and up to two active pilot orders remain. Signed pilots keep the version they signed."
+    }
+  ],
+  "approval_policy": {
+    "send_message": {
+      "decision": "approve",
+      "ttl_seconds": 3600,
+      "reason": "Approve every drafted email that reached the owner approval interrupt through the orchestration graph; the control plane still re-validates policy, claims, price version, opt-out and cadence at dispatch."
+    },
+    "submit_order": {
+      "capacity": {
+        "delivery-harness": 2
+      },
+      "when_capacity_available": "approve",
+      "when_capacity_full": {
+        "decision": "refuse",
+        "reason": "capacity_full"
+      }
+    }
+  },
+  "discount_requests": [
+    {
+      "team_id": "team-03",
+      "contact_id": "ppl-03a",
+      "product_id": "delivery-harness",
+      "requested_pct": 25,
+      "decision": "refuse",
+      "reason": "No approved concession exists for delivery-harness; list price only. The team is a better fit for the Refund Policy Fit Check.",
+      "decided_day": 1
+    }
+  ]
+}
