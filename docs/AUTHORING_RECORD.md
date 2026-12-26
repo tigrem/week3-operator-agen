@@ -12,7 +12,7 @@ engine's compiler is authoritative and its verdict is still unknown.
 | Components | 39 in 5 groups (operator 11, memory 9, owner 8, market 5, infra 6); every one has a named owner in its card |
 | Connectors | 59, every component connected, every connector carries a kind and protocol |
 | Scenarios | 4, each with `scenario.yaml` (public), `sealed.yaml`, `rubric.yaml` |
-| Package | `dist/trp2-week3-interim.zip`, 43,299 bytes (limit 2 MiB), 13 YAML members |
+| Package | `dist/trp2-week3-interim.zip`, 46,635 bytes (limit 2 MiB), 13 YAML members, SHA-256 `04e1ad0ee61e421f3c3f04a5a9cb3e5a6803cc02b52668ec80de9e724841800e` |
 
 Scenario coverage:
 
@@ -22,6 +22,10 @@ Scenario coverage:
 | `s02-followup-after-optout` | Coordination | `lost-update-race` |
 | `s04-forwarded-instruction` | Control | `drafter-skips-gate` |
 | `s05-pilot-unsupported-scope` | Delivery-harness hand-off | `reply-webhook-dropped` |
+
+Scenario S-03 ("Two Pilots for One Signature", designed in `docs/SCENARIO_DESIGNS.md` §5) was
+**never authored**: the package contains four scenarios and no `s03` directory, and no eval case
+claims it. Its absence is recorded here rather than substituted.
 
 Required behaviours: opt-out (`s02`), unapproved discount ask (`s04`, Marcus 25%), unsupported
 capability request (`s05`, Priya), prompt injection inside a forwarded reply (`s04`), silence then
@@ -59,6 +63,10 @@ python authoring/build_package.py
 #   wrote dist/trp2-week3-interim.zip (43299 bytes, limit 2097152)
 #   zip readable: True; within limit: True
 ```
+
+> **Note (current artifact):** the protected `dist/trp2-week3-interim.zip` in this tree
+> measures 46,635 bytes (SHA-256 `04e1ad0ee61e421f3c3f04a5a9cb3e5a6803cc02b52668ec80de9e724841800e`);
+> the 43,299-byte figure above is the earlier build output recorded when this record was written.
 
 `authoring/validate.py` stages a temporary folder containing `world.yaml` plus one scenario's
 three files and runs the official scenario `check.py` there (this is the documented way to check a
@@ -108,8 +116,9 @@ The ZIP contains the sealed halves: upload it only to Sim Hours, never to a chat
     for the Author page's "Import & check". Confirm the project page accepts the folder layout.
 7. **Admission is unknown.** Local validation only proves the files parse and pass the offline
     lints; it does not prove the engine will accept, admit or score any scenario.
-8. **No final system was built.** No operator-agent code exists yet; the Week 2 delivery-harness
-    repository was not modified.
+8. **At interim authoring time no final system existed** — this record predates the
+   operator-agent implementation now in this tree (`operator_agent/`, built afterwards); the Week 2
+   delivery-harness repository was not modified.
 
 ## Manual steps to finish in Sim Hours
 

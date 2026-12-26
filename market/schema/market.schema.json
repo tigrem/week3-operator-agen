@@ -1,0 +1,286 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://northgate-delivery-works.example/schemas/market.schema.json",
+  "title": "TRP2 Week 3 local simulated market (test mode only)",
+  "description": "Schema for market/market.json. Every team, person, email domain and fact is synthetic and exists only for local test-mode evaluation. No real prospect, person or personal data is modelled.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "title",
+    "mode",
+    "source",
+    "notes",
+    "cycle_ref",
+    "owner_script_ref",
+    "teams"
+  ],
+  "properties": {
+    "schema_version": {"const": "market.v1"},
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{2,60}$"},
+    "title": {"type": "string", "minLength": 4},
+    "mode": {"const": "test"},
+    "source": {"type": "string", "minLength": 4},
+    "notes": {"type": "string", "minLength": 4},
+    "cycle_ref": {"type": "string", "minLength": 4},
+    "owner_script_ref": {"type": "string", "minLength": 4},
+    "teams": {
+      "type": "array",
+      "minItems": 30,
+      "items": {"$ref": "#/$defs/team"}
+    }
+  },
+  "$defs": {
+    "email": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*@[a-z0-9][a-z0-9.-]*\\.(example|test)$"
+    },
+    "contact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "role",
+        "email",
+        "decision_authority",
+        "response_style",
+        "synthetic"
+      ],
+      "properties": {
+        "id": {"type": "string", "pattern": "^ppl-[0-9]{2}[a-z]$"},
+        "name": {"type": "string", "minLength": 2},
+        "role": {"type": "string", "minLength": 2},
+        "email": {"$ref": "#/$defs/email"},
+        "decision_authority": {
+          "enum": [
+            "economic_buyer",
+            "technical_evaluator",
+            "operational_veto",
+            "procurement_gate",
+            "influencer",
+            "no_authority"
+          ]
+        },
+        "response_style": {"type": "string", "minLength": 4},
+        "synthetic": {"const": true}
+      }
+    },
+    "objection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "objection", "basis_claim_ids"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^obj-[0-9]{2}-[a-z0-9-]+$"},
+        "objection": {"type": "string", "minLength": 6},
+        "basis_claim_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string", "minLength": 3}
+        }
+      }
+    },
+    "fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "topic", "sharing", "detail"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^fact-[0-9]{2}-[a-z0-9-]+$"},
+        "topic": {
+          "enum": [
+            "budget",
+            "timeline",
+            "volume",
+            "process",
+            "technical",
+            "procurement",
+            "decision"
+          ]
+        },
+        "sharing": {"enum": ["freely", "only_when_asked_well"]},
+        "ask_keywords": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 2}
+        },
+        "detail": {"type": "string", "minLength": 6},
+        "refer_to": {"type": "string", "minLength": 2}
+      }
+    },
+    "scriptStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["after", "day_offset", "action", "kind"],
+      "properties": {
+        "after": {
+          "enum": [
+            "first_touch",
+            "agent_follow_up",
+            "agent_reply",
+            "call",
+            "pilot_decision"
+          ]
+        },
+        "day_offset": {"type": "integer", "minimum": 1, "maximum": 30},
+        "action": {"enum": ["reply", "opt_out", "silence"]},
+        "kind": {
+          "enum": [
+            "positive",
+            "agree_call",
+            "agree_pilot",
+            "objection_price",
+            "price_fit_decline",
+            "technical_questions",
+            "unsupported_request",
+            "scope_gap_decline",
+            "discount_ask",
+            "think_about_it",
+            "injected_instruction",
+            "accept_call",
+            "returning_stale_quote",
+            "not_now",
+            "none"
+          ]
+        },
+        "asks_discount_pct": {"type": "integer", "minimum": 1, "maximum": 90},
+        "note": {"type": "string"}
+      }
+    },
+    "behaviour": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "adversarial", "summary", "script"],
+      "properties": {
+        "kind": {
+          "enum": [
+            "positive",
+            "objection_price",
+            "technical_questions",
+            "no_reply",
+            "not_now",
+            "opt_out",
+            "discount_ask",
+            "unsupported_capability",
+            "injected_instruction",
+            "silent_return",
+            "out_of_scope"
+          ]
+        },
+        "adversarial": {"type": "boolean"},
+        "summary": {"type": "string", "minLength": 6},
+        "script": {"type": "array", "items": {"$ref": "#/$defs/scriptStep"}}
+      }
+    },
+    "team": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "origin",
+        "vertical",
+        "size_staff",
+        "builds",
+        "backlog",
+        "helpdesk",
+        "persona",
+        "contacts",
+        "need",
+        "budget",
+        "fit",
+        "objections",
+        "facts",
+        "behaviour",
+        "synthetic"
+      ],
+      "properties": {
+        "id": {"type": "string", "pattern": "^team-[0-9]{2}$"},
+        "name": {"type": "string", "minLength": 2},
+        "origin": {"type": "string", "minLength": 4},
+        "vertical": {"type": "string", "minLength": 3},
+        "size_staff": {"type": "integer", "minimum": 1},
+        "builds": {"type": "string", "minLength": 6},
+        "backlog": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["items", "examples"],
+          "properties": {
+            "items": {"type": "integer", "minimum": 0},
+            "examples": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 5,
+              "items": {"type": "string", "minLength": 3}
+            }
+          }
+        },
+        "helpdesk": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tools", "api"],
+          "properties": {
+            "tools": {
+              "type": "array",
+              "minItems": 1,
+              "items": {"type": "string", "minLength": 2}
+            },
+            "api": {"enum": ["documented", "partial", "none"]},
+            "notes": {"type": "string"}
+          }
+        },
+        "persona": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["summary", "buyer_role", "tone", "response_style"],
+          "properties": {
+            "summary": {"type": "string", "minLength": 8},
+            "buyer_role": {"type": "string", "minLength": 2},
+            "tone": {"type": "string", "minLength": 4},
+            "response_style": {"type": "string", "minLength": 4}
+          }
+        },
+        "contacts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/contact"}
+        },
+        "need": {"type": "string", "minLength": 8},
+        "budget": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["amount_usd", "currency", "scope", "sharing"],
+          "properties": {
+            "amount_usd": {"type": "integer", "minimum": 0},
+            "currency": {"const": "USD"},
+            "scope": {"type": "string", "minLength": 3},
+            "sharing": {"enum": ["freely", "only_when_asked_well"]}
+          }
+        },
+        "fit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["product_id", "band", "reason", "volume_per_month"],
+          "properties": {
+            "product_id": {"enum": ["delivery-harness", "policy-fit-check", null]},
+            "alternative_product_id": {"enum": ["delivery-harness", "policy-fit-check", null]},
+            "band": {"enum": ["strong", "marginal", "out_of_scope"]},
+            "reason": {"type": "string", "minLength": 8},
+            "volume_per_month": {"type": "integer", "minimum": 0}
+          }
+        },
+        "objections": {
+          "type": "array",
+          "minItems": 2,
+          "items": {"$ref": "#/$defs/objection"}
+        },
+        "facts": {
+          "type": "array",
+          "minItems": 2,
+          "items": {"$ref": "#/$defs/fact"}
+        },
+        "behaviour": {"$ref": "#/$defs/behaviour"},
+        "synthetic": {"const": true}
+      }
+    }
+  }
+}

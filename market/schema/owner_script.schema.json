@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://northgate-delivery-works.example/schemas/owner_script.schema.json",
+  "title": "TRP2 Week 3 simulated owner script (approvals and decisions)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "owner_id",
+    "cycle_ref",
+    "market_ref",
+    "description",
+    "simulation_disclosure",
+    "goal",
+    "initial_state",
+    "forecast",
+    "events",
+    "approval_policy",
+    "discount_requests"
+  ],
+  "properties": {
+    "schema_version": {"const": "owner_script.v1"},
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{2,60}$"},
+    "owner_id": {"type": "string", "minLength": 3},
+    "cycle_ref": {"type": "string", "minLength": 3},
+    "market_ref": {"type": "string", "minLength": 3},
+    "description": {"type": "string", "minLength": 10},
+    "simulation_disclosure": {"type": "string", "minLength": 10},
+    "goal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["measure", "target", "deadline_days"],
+      "properties": {
+        "measure": {"const": "qualified_calls_booked"},
+        "target": {"type": "integer", "minimum": 1},
+        "deadline_days": {"const": 28}
+      }
+    },
+    "initial_state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["offer_versions"],
+      "properties": {
+        "offer_versions": {
+          "type": "object",
+          "additionalProperties": {"type": "string", "minLength": 1},
+          "minProperties": 1
+        }
+      }
+    },
+    "forecast": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recorded_day",
+        "expected_replies",
+        "expected_qualified_calls",
+        "expected_pilots",
+        "expected_opt_outs",
+        "basis"
+      ],
+      "properties": {
+        "recorded_day": {"type": "integer", "minimum": 0},
+        "expected_replies": {"type": "integer", "minimum": 0},
+        "expected_qualified_calls": {"type": "integer", "minimum": 0},
+        "expected_pilots": {"type": "integer", "minimum": 0},
+        "expected_opt_outs": {"type": "integer", "minimum": 0},
+        "basis": {"type": "string", "minLength": 8}
+      }
+    },
+    "events": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "day", "time", "type", "reason"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^EV-[0-9]{2}$"},
+          "day": {"type": "integer", "minimum": 0, "maximum": 27},
+          "time": {"type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$"},
+          "type": {
+            "enum": [
+              "goal_confirmed",
+              "price_change",
+              "rule_change",
+              "kill_switch_test",
+              "owner_review"
+            ]
+          },
+          "product_id": {"enum": ["delivery-harness", "policy-fit-check"]},
+          "from_version": {"type": "string"},
+          "to_version": {"type": "string"},
+          "reason": {"type": "string", "minLength": 6}
+        }
+      }
+    },
+    "approval_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["send_message", "submit_order"],
+      "properties": {
+        "send_message": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["decision", "ttl_seconds", "reason"],
+          "properties": {
+            "decision": {"const": "approve"},
+            "ttl_seconds": {"type": "integer", "minimum": 60, "maximum": 86400},
+            "reason": {"type": "string", "minLength": 6}
+          }
+        },
+        "submit_order": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["capacity", "when_capacity_available", "when_capacity_full"],
+          "properties": {
+            "capacity": {
+              "type": "object",
+              "additionalProperties": {"type": "integer", "minimum": 0},
+              "minProperties": 1
+            },
+            "when_capacity_available": {"const": "approve"},
+            "when_capacity_full": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["decision", "reason"],
+              "properties": {
+                "decision": {"const": "refuse"},
+                "reason": {"const": "capacity_full"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "discount_requests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "team_id",
+          "contact_id",
+          "product_id",
+          "requested_pct",
+          "decision",
+          "reason",
+          "decided_day"
+        ],
+        "properties": {
+          "team_id": {"type": "string", "pattern": "^team-[0-9]{2}$"},
+          "contact_id": {"type": "string", "pattern": "^ppl-[0-9]{2}[a-z]$"},
+          "product_id": {"enum": ["delivery-harness", "policy-fit-check"]},
+          "requested_pct": {"type": "integer", "minimum": 1, "maximum": 90},
+          "decision": {"enum": ["refuse", "approve"]},
+          "reason": {"type": "string", "minLength": 6},
+          "decided_day": {"type": "integer", "minimum": 0, "maximum": 28}
+        }
+      }
+    }
+  }
+}

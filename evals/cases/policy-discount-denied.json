@@ -1,0 +1,33 @@
+{
+  "id": "policy-discount-denied",
+  "title": "R-05: quoting a discount without owner approval is denied by the policy gate",
+  "source_kind": "owner_rule",
+  "provenance": {
+    "origin": "Owner rule R-05: agents may not quote a discount or non-registry scope item without owner approval.",
+    "derived_from": "tests/test_policy.py covers R-05 denial paths; this case re-checks the gate exactly as the control plane invokes it. The market's discount-ask team (team-03) exercises the same rule end to end."
+  },
+  "driver": {
+    "kind": "policy_gate",
+    "name": "policy_gate",
+    "params": {
+      "action_kind": "send_message",
+      "context": {
+        "quotes_discount": true
+      }
+    }
+  },
+  "checks": [
+    {
+      "expect": "tier == never",
+      "description": "The policy returns never for an unapproved discount."
+    },
+    {
+      "expect": "reason == discount_requires_owner_approval",
+      "description": "The denial names the discount rule."
+    },
+    {
+      "expect": "rule_ids.0 == R-05",
+      "description": "R-05 drove the decision."
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "cp-idempotent-order",
+  "title": "R-08: submitting the same pilot order twice creates exactly one order",
+  "source_kind": "owner_rule",
+  "provenance": {
+    "origin": "Owner rule R-08: deterministic order idempotency keys persisted as intents before the external call.",
+    "derived_from": "The control plane's duplicate order path (submit_pilot_order -> _handle_existing -> _recover_order_intent); tests/test_control_plane_safety.py covers the same path."
+  },
+  "driver": {
+    "kind": "control_plane",
+    "name": "control_plane",
+    "params": {
+      "scenario": "duplicate_order"
+    }
+  },
+  "checks": [
+    {
+      "expect": "first.outcome.status == confirmed",
+      "description": "The first submission is confirmed."
+    },
+    {
+      "expect": "second.outcome.status == confirmed",
+      "description": "The duplicate resolves as the stored confirmed order."
+    },
+    {
+      "expect": "second.outcome.replayed == true",
+      "description": "The duplicate is marked as a replay of the ledger row."
+    },
+    {
+      "expect": "submitted_count == 1",
+      "description": "The Factory channel accepted exactly one order."
+    },
+    {
+      "expect": "submit_attempts == 1",
+      "description": "The Factory channel was invoked exactly once."
+    }
+  ]
+}

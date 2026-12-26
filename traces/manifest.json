@@ -1,0 +1,223 @@
+{
+ "provenance": {
+  "kind": "provenance manifest for the traces/ and memory/ export of the controlled sales-week cycle",
+  "not": "not a Sim Hours run; no external evaluation; no real messages or money",
+  "source_state_dir": "C:\\Users\\test\\AppData\\Local\\Temp\\trp2-m6-cycle-k4rf_w7q",
+  "run_id": "sw-cycle-2027-q1-four-week",
+  "cycle_id": "cycle-2027-q1-four-week",
+  "run_label": "trp2-m6-cycle-k4rf_w7q",
+  "exported_at_utc": "2026-12-25T19:58:14+00:00",
+  "export_method": "sqlite3 read-only (file:...?mode=ro) connections; each output row is a copy of a source table row (JSONL/JSON), except runtime_trace.jsonl rows, which are a deterministic join of runtime_trace with runtime_runs metadata; no SQLite database was copied into the repository"
+ },
+ "source_databases": [
+  "claims.sqlite3",
+  "control_plane.sqlite3",
+  "memory.sqlite3",
+  "orchestration-checkpoints.sqlite3",
+  "runtime.sqlite3",
+  "sales_week.sqlite3",
+  "workflows.sqlite3"
+ ],
+ "source_tables": {
+  "claims.sqlite3": [
+   "claim_audit",
+   "claim_decisions",
+   "claim_evidence",
+   "claims"
+  ],
+  "control_plane.sqlite3": [
+   "approvals",
+   "audit_events",
+   "kill_switch",
+   "ledger",
+   "opt_outs",
+   "orders",
+   "policy_decisions"
+  ],
+  "memory.sqlite3": [
+   "memory_audit",
+   "memory_records"
+  ],
+  "runtime.sqlite3": [
+   "runtime_audit",
+   "runtime_costs",
+   "runtime_runs",
+   "runtime_trace"
+  ],
+  "sales_week.sqlite3": [
+   "sales_week_price_events",
+   "sales_week_report",
+   "sales_week_runs",
+   "sales_week_tasks"
+  ],
+  "workflows.sqlite3": [
+   "checkpoints",
+   "workflow_audit",
+   "workflow_leases",
+   "workflow_runs",
+   "workflow_steps"
+  ]
+ },
+ "outputs": {
+  "traces/sales_week_report.json": {
+   "format": "json",
+   "records": 1,
+   "source": "sales_week.sqlite3.sales_week_report"
+  },
+  "traces/sales_week_tasks.jsonl": {
+   "format": "jsonl",
+   "records": 66,
+   "source": "sales_week.sqlite3.sales_week_tasks"
+  },
+  "traces/price_events.json": {
+   "format": "json",
+   "records": 1,
+   "source": "sales_week.sqlite3.sales_week_price_events"
+  },
+  "traces/runtime_trace.jsonl": {
+   "format": "jsonl",
+   "records": 728,
+   "source": "runtime.sqlite3.runtime_trace (joined with runtime_runs metadata)"
+  },
+  "traces/runtime_runs.jsonl": {
+   "format": "jsonl",
+   "records": 104,
+   "source": "runtime.sqlite3.runtime_runs"
+  },
+  "traces/runtime_costs.jsonl": {
+   "format": "jsonl",
+   "records": 0,
+   "source": "runtime.sqlite3.runtime_costs"
+  },
+  "traces/ledger.jsonl": {
+   "format": "jsonl",
+   "records": 52,
+   "source": "control_plane.sqlite3.ledger"
+  },
+  "traces/policy_decisions.jsonl": {
+   "format": "jsonl",
+   "records": 104,
+   "source": "control_plane.sqlite3.policy_decisions"
+  },
+  "traces/approvals.jsonl": {
+   "format": "jsonl",
+   "records": 52,
+   "source": "control_plane.sqlite3.approvals"
+  },
+  "traces/control_plane_audit.jsonl": {
+   "format": "jsonl",
+   "records": 367,
+   "source": "control_plane.sqlite3.audit_events"
+  },
+  "traces/orders.jsonl": {
+   "format": "jsonl",
+   "records": 2,
+   "source": "control_plane.sqlite3.orders"
+  },
+  "traces/opt_outs.jsonl": {
+   "format": "jsonl",
+   "records": 1,
+   "source": "control_plane.sqlite3.opt_outs"
+  },
+  "traces/workflow_runs.jsonl": {
+   "format": "jsonl",
+   "records": 104,
+   "source": "workflows.sqlite3.workflow_runs"
+  },
+  "traces/workflow_steps.jsonl": {
+   "format": "jsonl",
+   "records": 312,
+   "source": "workflows.sqlite3.workflow_steps"
+  },
+  "traces/workflow_audit.jsonl": {
+   "format": "jsonl",
+   "records": 1300,
+   "source": "workflows.sqlite3.workflow_audit"
+  },
+  "traces/claims.jsonl": {
+   "format": "jsonl",
+   "records": 39,
+   "source": "claims.sqlite3.claims"
+  },
+  "traces/claim_evidence.jsonl": {
+   "format": "jsonl",
+   "records": 39,
+   "source": "claims.sqlite3.claim_evidence"
+  },
+  "traces/claim_decisions.jsonl": {
+   "format": "jsonl",
+   "records": 486,
+   "source": "claims.sqlite3.claim_decisions"
+  },
+  "traces/context_assemblies.jsonl": {
+   "format": "jsonl",
+   "records": 108,
+   "source": "memory.sqlite3.memory_audit (event='context_assembled')"
+  },
+  "memory/records.jsonl": {
+   "format": "jsonl",
+   "records": 12,
+   "source": "memory.sqlite3.memory_records"
+  },
+  "memory/audit.jsonl": {
+   "format": "jsonl",
+   "records": 120,
+   "source": "memory.sqlite3.memory_audit"
+  },
+  "memory/end-of-week-1.json": {
+   "format": "json",
+   "records": 9,
+   "source": "memory.sqlite3.memory_records (derived: recorded_at <= end of simulated week)"
+  },
+  "memory/end-of-week-2.json": {
+   "format": "json",
+   "records": 9,
+   "source": "memory.sqlite3.memory_records (derived: recorded_at <= end of simulated week)"
+  },
+  "memory/end-of-week-3.json": {
+   "format": "json",
+   "records": 10,
+   "source": "memory.sqlite3.memory_records (derived: recorded_at <= end of simulated week)"
+  },
+  "memory/end-of-week-4.json": {
+   "format": "json",
+   "records": 12,
+   "source": "memory.sqlite3.memory_records (derived: recorded_at <= end of simulated week)"
+  }
+ },
+ "record_counts": {
+  "traces/sales_week_report.json": 1,
+  "traces/sales_week_tasks.jsonl": 66,
+  "traces/price_events.json": 1,
+  "traces/runtime_trace.jsonl": 728,
+  "traces/runtime_runs.jsonl": 104,
+  "traces/runtime_costs.jsonl": 0,
+  "traces/ledger.jsonl": 52,
+  "traces/policy_decisions.jsonl": 104,
+  "traces/approvals.jsonl": 52,
+  "traces/control_plane_audit.jsonl": 367,
+  "traces/orders.jsonl": 2,
+  "traces/opt_outs.jsonl": 1,
+  "traces/workflow_runs.jsonl": 104,
+  "traces/workflow_steps.jsonl": 312,
+  "traces/workflow_audit.jsonl": 1300,
+  "traces/claims.jsonl": 39,
+  "traces/claim_evidence.jsonl": 39,
+  "traces/claim_decisions.jsonl": 486,
+  "traces/context_assemblies.jsonl": 108,
+  "memory/records.jsonl": 12,
+  "memory/audit.jsonl": 120,
+  "memory/end-of-week-1.json": 9,
+  "memory/end-of-week-2.json": 9,
+  "memory/end-of-week-3.json": 10,
+  "memory/end-of-week-4.json": 12
+ },
+ "limitations": [
+  "runtime_costs is empty for this run: no billed model call is recorded on the sales-week path, so the recorded model cost is $0.00 (0 rows, sum 0).",
+  "ledger.request_json does not carry virtual_now or sent_at, so per-day send counts could not be derived; all 50 sends were counted under 'unknown'.",
+  "The sales_week report payload's internal expected metrics (qualified_calls 6, replies 10) do not match the actual observed metrics (14, 43); the report's own match flags are false for those two.",
+  "The static opt-out check in the export script ('ppl-05a never messaged') is false only because the opt-out was recorded on 2027-01-12, after the send to ppl-05a on 2027-01-11; no message was sent to the opted-out person after the opt-out was recorded.",
+  "runtime_trace holds 728 rows for this run; the previously reported 828 runtime trace events is not supported by the source database.",
+  "Checkpoints (workflows.sqlite3.checkpoints, orchestration-checkpoints.sqlite3.checkpoints and .writes) exist in the source state dir but are not part of the traces/ and memory/ export set."
+ ]
+}

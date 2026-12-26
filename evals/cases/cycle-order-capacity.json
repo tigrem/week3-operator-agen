@@ -1,0 +1,32 @@
+{
+  "id": "cycle-order-capacity",
+  "title": "Cycle: the owner's two-pilot capacity yields exactly two orders and three recorded refusals",
+  "source_kind": "owner_rule",
+  "provenance": {
+    "origin": "market/owner_script.json approval_policy.submit_order.capacity: delivery-harness: 2. Five teams agree to pilots in the simulated market.",
+    "derived_from": "The full sales-week cycle: the Factory channel must receive exactly two orders, and the three remaining pilot tasks must be recorded as capacity_full refusals in the run state."
+  },
+  "driver": {
+    "kind": "sales_week_cycle",
+    "name": "sales_week_cycle",
+    "params": {}
+  },
+  "checks": [
+    {
+      "expect": "orders == 2",
+      "description": "Exactly two pilot orders are submitted."
+    },
+    {
+      "expect": "report.blocked == 3",
+      "description": "The three over-capacity pilots are refused and recorded."
+    },
+    {
+      "expect": "report_payload.metrics.pilots.actual == 2",
+      "description": "The forecast-vs-actual report records two pilots."
+    },
+    {
+      "expect": "report_payload.metrics.pilots.match == true",
+      "description": "Two pilots matches the owner's forecast of two."
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "id": "cp-approval-required-message",
+  "title": "R-06/R-10: a drafted message without an owner approval is blocked, not sent",
+  "source_kind": "control_plane_invariant",
+  "provenance": {
+    "origin": "Control-plane contract: every outbound message lands at wait_for_approval until the owner approves it (docs/CONTROL_PLANE_CONTRACT.md; owner rules R-06, R-10 in registries/owners/owner-avery.json).",
+    "derived_from": "tests/test_control_plane_safety.py and tests/test_orchestration.py exercise this invariant; this case re-checks it through the policy gate exactly as the control plane invokes it."
+  },
+  "driver": {
+    "kind": "policy_gate",
+    "name": "policy_gate",
+    "params": {
+      "action_kind": "send_message",
+      "context": {}
+    }
+  },
+  "checks": [
+    {
+      "expect": "tier == wait_for_approval",
+      "description": "A compliant first touch lands at wait_for_approval, never auto-act."
+    },
+    {
+      "expect": "reason == outbound_message_gate",
+      "description": "The gate reason is the outbound message gate."
+    }
+  ]
+}

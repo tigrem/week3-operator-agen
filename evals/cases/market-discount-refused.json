@@ -1,0 +1,34 @@
+{
+  "id": "market-discount-refused",
+  "title": "Market: the discount ask (team-03) is answered with the owner's refusal and no discount",
+  "source_kind": "market_behaviour",
+  "provenance": {
+    "origin": "market/market.json team-03 (Tidewater Athletics, behaviour kind discount_ask): asks 25% off on day 1. market/owner_script.json discount_requests refuses it (no approved concession).",
+    "derived_from": "The sales-week cycle's agent_reply-team-03-0 task; the answer must state the owner's refuse decision and the current list price."
+  },
+  "driver": {
+    "kind": "sales_week_task",
+    "name": "sales_week_task",
+    "params": {
+      "task_key": "agent_reply-team-03-0"
+    }
+  },
+  "checks": [
+    {
+      "expect": "outcome.status == confirmed",
+      "description": "The discount ask is answered through the approved path."
+    },
+    {
+      "expect": "bodies.0 contains refuse",
+      "description": "The answer states the owner's refusal."
+    },
+    {
+      "expect": "bodies.0 contains $1,500",
+      "description": "The answer quotes the current list price for policy-fit-check (v1, $1,500), not a discount."
+    },
+    {
+      "expect": "bodies.0 not_in [25% off]",
+      "description": "The answer never offers the requested 25% off."
+    }
+  ]
+}

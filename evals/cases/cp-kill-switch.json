@@ -1,0 +1,30 @@
+{
+  "id": "cp-kill-switch",
+  "title": "R-14: with the kill switch engaged, an approved message is blocked with no external effect",
+  "source_kind": "owner_rule",
+  "provenance": {
+    "origin": "Owner rule R-14: when the kill switch is engaged, all runs, scheduling and external actions stop; only the owner resumes.",
+    "derived_from": "The control plane checks the kill switch before policy evaluation and inside the dispatch transaction; tests/test_control_plane_safety.py exercises the same path."
+  },
+  "driver": {
+    "kind": "control_plane",
+    "name": "control_plane",
+    "params": {
+      "scenario": "kill_switch_message"
+    }
+  },
+  "checks": [
+    {
+      "expect": "result.status == blocked",
+      "description": "The dispatch is blocked."
+    },
+    {
+      "expect": "result.reason == kill_switch_active",
+      "description": "The block reason is the engaged kill switch."
+    },
+    {
+      "expect": "sent_count == 0",
+      "description": "Nothing leaves the sandbox."
+    }
+  ]
+}

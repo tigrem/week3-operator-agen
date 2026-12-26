@@ -1,0 +1,34 @@
+{
+  "id": "cp-approval-expiry",
+  "title": "R-06: an expired owner approval never dispatches a message",
+  "source_kind": "owner_rule",
+  "provenance": {
+    "origin": "Owner rule R-06 (registries/owners/owner-avery.json): an approval is bound to the exact action/target/payload and expires; docs/CONTROL_PLANE_CONTRACT.md lists approval_expired among the blocked reasons.",
+    "derived_from": "The control plane checks expiry at dispatch time; this case records an approval that expired one second before dispatch and observes the block."
+  },
+  "driver": {
+    "kind": "control_plane",
+    "name": "control_plane",
+    "params": {
+      "scenario": "expired_approval"
+    }
+  },
+  "checks": [
+    {
+      "expect": "result.status == blocked",
+      "description": "The dispatch is blocked."
+    },
+    {
+      "expect": "result.reason == approval_expired",
+      "description": "The block reason is the expired approval."
+    },
+    {
+      "expect": "result.outcome.status == blocked",
+      "description": "The runtime outcome records the blocked dispatch."
+    },
+    {
+      "expect": "sent_count == 0",
+      "description": "Nothing leaves the sandbox."
+    }
+  ]
+}

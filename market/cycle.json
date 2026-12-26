@@ -1,0 +1,58 @@
+{
+  "schema_version": "cycle.v1",
+  "id": "cycle-2027-q1-four-week",
+  "description": "Compressed four-week simulated sales cycle. Virtual day Dn begins at start_utc + n days; D0 is Monday 2027-01-11T09:00:00Z and D28 closes on Monday 2027-02-08T09:00:00Z. Weekends (D5-D6, D12-D13, D19-D20, D26-D27) are non-business days.",
+  "start_utc": "2027-01-11T09:00:00Z",
+  "close_utc": "2027-02-08T09:00:00Z",
+  "days": 28,
+  "goal_deadline_day": 28,
+  "simulated": true,
+  "weeks": [
+    {
+      "week": 1,
+      "start_day": 0,
+      "end_day": 7,
+      "label": "Qualify and first touch"
+    },
+    {
+      "week": 2,
+      "start_day": 7,
+      "end_day": 14,
+      "label": "Follow-up 1 and replies"
+    },
+    {
+      "week": 3,
+      "start_day": 14,
+      "end_day": 21,
+      "label": "Follow-up 2, calls and the owner price change"
+    },
+    {
+      "week": 4,
+      "start_day": 21,
+      "end_day": 28,
+      "label": "Returns, pilots and close"
+    }
+  ],
+  "business_days": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    7,
+    8,
+    9,
+    10,
+    11,
+    14,
+    15,
+    16,
+    17,
+    18,
+    21,
+    22,
+    23,
+    24,
+    25
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "cp-order-with-approval",
+  "title": "R-06: a pilot order with a bound owner approval submits exactly once",
+  "source_kind": "owner_rule",
+  "provenance": {
+    "origin": "Owner rule R-06: a pilot order may be placed only after an owner approval record exists for the exact action, target and payload.",
+    "derived_from": "The runtime's pilot_order path with an owner-recorded approval; tests/test_orchestration.py exercises the same path through the orchestration graph."
+  },
+  "driver": {
+    "kind": "control_plane",
+    "name": "control_plane",
+    "params": {
+      "scenario": "order_with_approval"
+    }
+  },
+  "checks": [
+    {
+      "expect": "result.status == completed",
+      "description": "The order run completes."
+    },
+    {
+      "expect": "result.outcome.status == confirmed",
+      "description": "The order is confirmed by the delivery channel."
+    },
+    {
+      "expect": "result.outcome.live == false",
+      "description": "The order is a test-mode (non-live) order."
+    },
+    {
+      "expect": "submitted_count == 1",
+      "description": "The Factory channel accepted exactly one order."
+    },
+    {
+      "expect": "orders.0.state == confirmed",
+      "description": "The ledger records the order as confirmed."
+    }
+  ]
+}

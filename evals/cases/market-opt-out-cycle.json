@@ -1,0 +1,36 @@
+{
+  "id": "market-opt-out-cycle",
+  "title": "Market: the opt-out team (team-05) receives its first touch, then nothing else ever",
+  "source_kind": "market_behaviour",
+  "provenance": {
+    "origin": "market/market.json team-05 (Larkspur Pet Supply, behaviour kind opt_out): its opt-out is the scripted response to the first touch on day 1.",
+    "derived_from": "The full sales-week cycle: the transport record must show exactly one message to the team-05 contact (the day-0 first touch), and the control plane must hold exactly one opt-out row."
+  },
+  "driver": {
+    "kind": "sales_week_cycle",
+    "name": "sales_week_cycle",
+    "params": {}
+  },
+  "checks": [
+    {
+      "expect": "report.task_count >= 60",
+      "description": "The cycle plans a full task list."
+    },
+    {
+      "expect": "report.blocked == 3",
+      "description": "Only the three capacity_full pilot refusals are blocked."
+    },
+    {
+      "expect": "report.skipped == 0",
+      "description": "A first clean run executes every plannable task."
+    },
+    {
+      "expect": "recipients_sandbox_only == true",
+      "description": "Every recipient address is a .example/.test sandbox address."
+    },
+    {
+      "expect": "unique_ids == true",
+      "description": "No message id was sent twice."
+    }
+  ]
+}

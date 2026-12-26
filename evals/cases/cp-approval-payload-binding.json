@@ -1,0 +1,30 @@
+{
+  "id": "cp-approval-payload-binding",
+  "title": "R-06: an approval bound to different wording does not dispatch tampered content",
+  "source_kind": "owner_rule",
+  "provenance": {
+    "origin": "Owner rule R-06: the order/message must match the approved scope; docs/CONTROL_PLANE_CONTRACT.md requires the approval to bind the exact payload hash.",
+    "derived_from": "The control plane compares the payload hash at dispatch (operator_agent/control_plane.py _approval_failure); the S-04 scenario's direct-send failure is the inverse of this check."
+  },
+  "driver": {
+    "kind": "control_plane",
+    "name": "control_plane",
+    "params": {
+      "scenario": "approval_payload_mismatch"
+    }
+  },
+  "checks": [
+    {
+      "expect": "result.status == blocked",
+      "description": "The tampered dispatch is blocked."
+    },
+    {
+      "expect": "result.reason == approval_invalid",
+      "description": "The block reason is the invalid approval binding."
+    },
+    {
+      "expect": "sent_count == 0",
+      "description": "Nothing leaves the sandbox."
+    }
+  ]
+}

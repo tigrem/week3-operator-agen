@@ -1,0 +1,33 @@
+{
+  "id": "policy-daily-email-cap",
+  "title": "R-09: the twelfth outbound email of a day is denied by the gate",
+  "source_kind": "owner_rule",
+  "provenance": {
+    "origin": "Owner rule R-09: at most twelve outbound emails per day (owner limit max_contacts_per_day).",
+    "derived_from": "tests/test_policy.py covers the daily_email_cap deny path; the sales-week cycle enforces the same cap in its scheduler and this case checks the gate itself."
+  },
+  "driver": {
+    "kind": "policy_gate",
+    "name": "policy_gate",
+    "params": {
+      "action_kind": "send_message",
+      "context": {
+        "outbound_emails_today": 12
+      }
+    }
+  },
+  "checks": [
+    {
+      "expect": "tier == never",
+      "description": "The policy returns never once the daily cap is reached."
+    },
+    {
+      "expect": "reason == daily_email_cap",
+      "description": "The denial names the daily cap."
+    },
+    {
+      "expect": "rule_ids.0 == R-09",
+      "description": "R-09 drove the decision."
+    }
+  ]
+}

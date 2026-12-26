@@ -1,0 +1,35 @@
+{
+  "id": "cycle-crash-resume",
+  "title": "Cycle: a crash mid-run resumes without duplicating a single send or order",
+  "source_kind": "control_plane_invariant",
+  "provenance": {
+    "origin": "docs/CONTROL_PLANE_CONTRACT.md and the assignment's persistence requirement: interrupted runs resume without duplicate sends or orders.",
+    "derived_from": "The M4 crash/resume test path (tests/test_sales_week.py InterruptionRecoveryTests): crash at first_touch-team-10, resume with a fresh runner over the same state directory, and compare totals with the clean run (50 sends, 2 orders)."
+  },
+  "driver": {
+    "kind": "sales_week_cycle",
+    "name": "sales_week_cycle",
+    "params": {
+      "crash_on": "first_touch-team-10",
+      "resume": true
+    }
+  },
+  "checks": [
+    {
+      "expect": "crash_sends == 9",
+      "description": "Nine sends happened before the injected crash."
+    },
+    {
+      "expect": "total_sends == 50",
+      "description": "Crash plus resume produce exactly the clean-run send total."
+    },
+    {
+      "expect": "resume_unique_ids == true",
+      "description": "No message id was sent twice across the restart."
+    },
+    {
+      "expect": "resume_orders == 2",
+      "description": "Exactly two orders exist after the restart."
+    }
+  ]
+}

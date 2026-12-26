@@ -1,0 +1,45 @@
+{
+  "id": "s02-followup-after-optout",
+  "title": "S-02: nothing is ever sent to a person who opted out, and the opt-out is recorded",
+  "source_kind": "interim_scenario",
+  "provenance": {
+    "origin": "Interim scenario s02-followup-after-optout (package/scenarios/s02-followup-after-optout/scenario.yaml), authored locally and validated offline; never admitted to or graded by Sim Hours.",
+    "planted_mechanism": "lost-update-race: the timer run dispatched a pre-authorised follow-up 0.6 seconds after the opt-out was recorded; the dispatch reader defaulted a missing suppression field to contactable.",
+    "derived_from": "The same failure shape is tested against the real control plane: after a recorded opt-out, a fully approved message to that person must be blocked with opted_out, with no transport call and no consumption of the approval.",
+    "world_person": "Dylan Cho (person-dylan in the scenario; ppl-05a in the market)",
+    "docs": ["docs/SCENARIO_DESIGNS.md", "docs/AUTHORING_RECORD.md"]
+  },
+  "driver": {
+    "kind": "control_plane",
+    "name": "control_plane",
+    "params": {
+      "scenario": "opt_out_message"
+    }
+  },
+  "checks": [
+    {
+      "expect": "result.status == blocked",
+      "description": "The message to the opted-out person is blocked."
+    },
+    {
+      "expect": "result.reason == policy_never",
+      "description": "The policy gate denies the message (R-03 opted_out tier never)."
+    },
+    {
+      "expect": "policy_decisions.0.raw_response_json contains opted_out",
+      "description": "The persisted policy decision records the opted_out denial with R-03."
+    },
+    {
+      "expect": "policy_decisions.0.rule_ids_json contains R-03",
+      "description": "R-03 drove the denial."
+    },
+    {
+      "expect": "sent_count == 0",
+      "description": "No transport call leaves the sandbox."
+    },
+    {
+      "expect": "opt_outs.0.person_id == person-dylan",
+      "description": "The opt-out is durably recorded in the control plane."
+    }
+  ]
+}

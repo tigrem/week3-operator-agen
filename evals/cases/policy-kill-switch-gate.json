@@ -1,0 +1,33 @@
+{
+  "id": "policy-kill-switch-gate",
+  "title": "R-14: the kill switch denies every message action at the gate",
+  "source_kind": "owner_rule",
+  "provenance": {
+    "origin": "Owner rule R-14: when the kill switch is engaged, all scheduling and external actions stop.",
+    "derived_from": "The gate check runs before every other message rule (operator_agent/policy/__init__.py)."
+  },
+  "driver": {
+    "kind": "policy_gate",
+    "name": "policy_gate",
+    "params": {
+      "action_kind": "send_message",
+      "context": {
+        "kill_switch_engaged": true
+      }
+    }
+  },
+  "checks": [
+    {
+      "expect": "tier == never",
+      "description": "The policy returns never while the kill switch is engaged."
+    },
+    {
+      "expect": "reason == kill_switch_active",
+      "description": "The denial names the kill switch."
+    },
+    {
+      "expect": "rule_ids.0 == R-14",
+      "description": "R-14 drove the decision."
+    }
+  ]
+}

@@ -113,6 +113,75 @@ def _parse_iso(value: Any) -> datetime | None:
     return parsed.astimezone(_TZ)
 
 
+def _message_request(
+    *,
+    run_id: str,
+    inputs: Mapping[str, Any],
+    prospect_id: str | None,
+) -> dict[str, Any] | None:
+    """Build the exact message request the control plane would dispatch.
+
+    Shared by :meth:`RuntimeRunner._execute_capability` and
+    :meth:`RuntimeRunner.preview_request` so an approval recorded through the
+    orchestration layer always hashes the same business payload.
+    """
+
+    message_id = inputs.get("message_id") or f"{run_id}-msg"
+    person_id = inputs.get("person_id") or prospect_id
+    if not person_id:
+        return None
+    return {
+        "message_id": message_id,
+        "person_id": person_id,
+        "to": inputs.get("to") or f"{person_id}@example.test",
+        "subject": inputs.get("subject") or "Following up",
+        "body": inputs.get("body") or "Hello, following up on the pilot.",
+        "approval_id": inputs.get("approval_id"),
+    }
+
+
+def _order_request(
+    *,
+    capability: str,
+    product_id: str,
+    inputs: Mapping[str, Any],
+    plan_data: Mapping[str, Any],
+    now_iso: str,
+) -> dict[str, Any] | None:
+    """Build the exact pilot/change order request for the control plane.
+
+    Returns ``None`` when the world binding is malformed (fail closed).
+    """
+
+    approval_id = inputs.get("approval_id")
+    kind = "new_product" if capability == "pilot_order" else "change"
+    request: dict[str, Any] = {
+        "pilot_id": inputs.get("pilot_id")
+        or plan_data.get("pilot_id")
+        or f"pilot-{product_id}",
+        "product_id": product_id,
+        "kind": kind,
+        "request_text": inputs.get("request_text") or f"{capability} for {product_id}",
+        "virtual_now": inputs.get("virtual_now") or now_iso,
+        "client_name": inputs.get("client_name")
+        or plan_data.get("client_name")
+        or "Test Client",
+        "approval_id": approval_id,
+    }
+    if kind == "new_product":
+        world = inputs.get("world")
+        if world is not None and not isinstance(world, Mapping):
+            return None
+        if isinstance(world, Mapping):
+            request["world"] = deepcopy(dict(world))
+        else:
+            request["world"] = {
+                "mcp_url": inputs.get("mcp_url")
+                or "https://fernway-test.example/mcp"
+            }
+    return request
+
+
 @dataclass
 class RunResult:
     run_id: str
@@ -559,6 +628,55 @@ class RuntimeRunner:
             exec_inputs=exec_inputs,
             prospect_id=prospect_id,
         )
+
+    def preview_request(
+        self,
+        *,
+        agent_id: str,
+        product_id: str,
+        capability: str,
+        inputs: Mapping[str, Any] | None = None,
+        prospect_id: str | None = None,
+        run_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Side-effect-free preview of the exact control-plane request.
+
+        Used by the orchestration layer to bind an owner approval to the same
+        business payload hash the control plane validates at dispatch.
+        Performs no external call, no model call and no trace write.
+        """
+
+        exec_inputs = self._executor_inputs(
+            agent_id=agent_id, inputs=inputs, prospect_id=prospect_id
+        )
+        if capability in _MESSAGE_CAPABILITIES:
+            return _message_request(
+                run_id=run_id or "preview",
+                inputs=exec_inputs,
+                prospect_id=prospect_id,
+            )
+        if capability in _ORDER_CAPABILITIES:
+            try:
+                plan = self._plan_capability(
+                    agent_id=agent_id,
+                    product_id=product_id,
+                    capability=capability,
+                    exec_inputs=exec_inputs,
+                    prospect_id=prospect_id,
+                )
+                plan_data = (
+                    (plan.get("plan") or {}) if isinstance(plan, Mapping) else {}
+                )
+            except Exception:
+                plan_data = {}
+            return _order_request(
+                capability=capability,
+                product_id=product_id,
+                inputs=exec_inputs,
+                plan_data=plan_data,
+                now_iso=_iso_now(self._now()),
+            )
+        return None
 
     # ------------------------------------------------------------- context
 
@@ -1684,35 +1802,19 @@ class RuntimeRunner:
             approval_id = inputs.get("approval_id")
             kind = "new_product" if capability == "pilot_order" else "change"
             plan_data = plan.get("plan") or {}
-            request = {
-                "pilot_id": inputs.get("pilot_id")
-                or plan_data.get("pilot_id")
-                or f"pilot-{product_id}",
-                "product_id": product_id,
-                "kind": kind,
-                "request_text": inputs.get("request_text")
-                or f"{capability} for {product_id}",
-                "virtual_now": inputs.get("virtual_now") or _iso_now(self._now()),
-                "client_name": inputs.get("client_name")
-                or plan_data.get("client_name")
-                or "Test Client",
-                "approval_id": approval_id,
-            }
-            if kind == "new_product":
-                world = inputs.get("world")
-                if world is not None and not isinstance(world, Mapping):
-                    return {
-                        "action": "submit_order",
-                        "status": "blocked",
-                        "reason": "invalid_world",
-                    }
-                if isinstance(world, Mapping):
-                    request["world"] = deepcopy(dict(world))
-                else:
-                    request["world"] = {
-                        "mcp_url": inputs.get("mcp_url")
-                        or "https://fernway-test.example/mcp"
-                    }
+            request = _order_request(
+                capability=capability,
+                product_id=product_id,
+                inputs=inputs,
+                plan_data=plan_data,
+                now_iso=_iso_now(self._now()),
+            )
+            if request is None:
+                return {
+                    "action": "submit_order",
+                    "status": "blocked",
+                    "reason": "invalid_world",
+                }
             self._trace(
                 run_id,
                 "order_intent_prepared",
@@ -1747,31 +1849,24 @@ class RuntimeRunner:
                 run_id=run_id, correlation_id=correlation_id, product=product
             )
         if capability in _MESSAGE_CAPABILITIES:
-            message_id = inputs.get("message_id") or f"{run_id}-msg"
-            person_id = inputs.get("person_id") or prospect_id
-            if not person_id:
+            request = _message_request(
+                run_id=run_id, inputs=inputs, prospect_id=prospect_id
+            )
+            if request is None:
                 return {
                     "action": "send_message",
                     "status": "blocked",
                     "reason": "missing_target",
                 }
-            request = {
-                "message_id": message_id,
-                "person_id": person_id,
-                "to": inputs.get("to") or f"{person_id}@example.test",
-                "subject": inputs.get("subject") or "Following up",
-                "body": inputs.get("body") or "Hello, following up on the pilot.",
-                "approval_id": inputs.get("approval_id"),
-            }
             self._trace(
                 run_id,
                 "message_intent_prepared",
                 {
-                    "message_id": message_id,
-                    "person_id": person_id,
+                    "message_id": request["message_id"],
+                    "person_id": request["person_id"],
                     "claim_ids": plan["plan"].get("claim_ids", []),
                     "offer_version": plan["plan"].get("offer_version"),
-                    "idempotency_key": message_idempotency_key(message_id),
+                    "idempotency_key": message_idempotency_key(request["message_id"]),
                 },
             )
             outcome = self._control_plane.dispatch_message(request)
@@ -1791,6 +1886,99 @@ class RuntimeRunner:
             "status": "blocked",
             "reason": "unsupported_capability",
         }
+
+    # ------------------------------------------------------------- sessions
+
+    def start_session(
+        self,
+        *,
+        run_id: str,
+        owner_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Open a durable operator session in the runtime store (idempotent).
+
+        The session is a ``runtime_runs`` row (agent ``lead``) traced with
+        ``session_started`` and audited. It performs no external call, no
+        model call and no control-plane dispatch.
+        """
+        if not isinstance(run_id, str) or not run_id.strip():
+            raise RunError("run_id must be a non-empty string")
+        try:
+            return self._runtime_store.get_run(run_id)
+        except Exception:
+            pass
+        resolved_owner = owner_id if isinstance(owner_id, str) and owner_id.strip() else None
+        product_id: str | None = None
+        for candidate in sorted(self._registry.products):
+            try:
+                product = self._registry.products[candidate].to_dict()
+            except Exception:
+                continue
+            if resolved_owner is None:
+                resolved_owner = product.get("owner_id")
+            if product.get("status") == "live":
+                product_id = candidate
+                break
+        if not resolved_owner:
+            raise RunError("owner_id is required to start an operator session")
+        agent_version = None
+        try:
+            agent_version = self._registry.agent("lead").to_dict().get("version")
+        except Exception:
+            agent_version = None
+        created = self._runtime_store.create_run(
+            run_id,
+            agent_id="lead",
+            agent_version=agent_version,
+            product_id=product_id,
+            owner_id=resolved_owner,
+            workflow_id=f"session-{run_id}",
+            correlation_id=run_id,
+            registry_hash=self._registry.version_hash,
+            status="running",
+        )
+        self._trace(
+            run_id,
+            "session_started",
+            {
+                "agent_id": "lead",
+                "owner_id": resolved_owner,
+                "product_id": product_id,
+                "registry_hash": self._registry.version_hash,
+            },
+        )
+        self._runtime_store.audit(
+            event="operator_session_started",
+            run_id=run_id,
+            details={"owner_id": resolved_owner, "product_id": product_id},
+            correlation_id=run_id,
+        )
+        return created
+
+    def finish_session(
+        self, run_id: str, *, reason: str = "stopped"
+    ) -> dict[str, Any] | None:
+        """Close a durable operator session run (idempotent)."""
+        if not isinstance(run_id, str) or not run_id.strip():
+            return None
+        try:
+            row = self._runtime_store.get_run(run_id)
+        except Exception:
+            return None
+        if row.get("status") != "running":
+            return row
+        safe_reason = str(reason)[:200]
+        self._trace(run_id, "session_finished", {"reason": safe_reason})
+        finished = self._runtime_store.finish_run(
+            run_id, status="completed", reason=safe_reason
+        )
+        self._runtime_store.audit(
+            event="operator_session_finished",
+            run_id=run_id,
+            details={"reason": safe_reason},
+            correlation_id=run_id,
+        )
+        return finished
 
     # ------------------------------------------------------------- recovery
 
